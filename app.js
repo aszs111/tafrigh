@@ -87,6 +87,7 @@ async function jfetch(url,opt,tries=4){
     const m=(j&&(j.error&&(j.error.message||j.error)||j.message))||String(t).slice(0,200);
     if([429,500,502,503].includes(r.status)&&i<tries){
       let wait=0;try{const d=(j.error.details||[]).find(x=>x.retryDelay);if(d)wait=parseFloat(d.retryDelay)*1000}catch(e){}
+      if(wait>90000){const h=Math.ceil(wait/3600000);const e=new Error('انتهت حصة النموذج المجانية؛ تتجدد بعد نحو '+(wait>=3600000?h+' ساعة':Math.ceil(wait/60000)+' دقيقة')+'. '+String(typeof m==='string'?m:'').slice(0,160));e.quota=true;throw e}
       wait=Math.max(wait,4000*2**i);setState&&setState('انتظار '+Math.round(wait/1000)+' ث بسبب حدّ الخدمة…');
       await sleep(Math.min(wait,60000));continue;
     }
@@ -104,6 +105,11 @@ const AIKEY={claude:'kClaude',chatgpt:'kOpenai',gemini:'kGemini'};
 function pickAI(){if(cfg[AIKEY[cfg.ai]])return cfg.ai;return['gemini','claude','chatgpt'].find(a=>cfg[AIKEY[a]])||cfg.ai}
 function parseJSON(t){t=String(t||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/```$/,'');const a=t.indexOf('{'),b=t.lastIndexOf('}');return JSON.parse(a>=0?t.slice(a,b+1):t)}
 
+/* ---------- نموذج Gemini احتياطي عند نفاد الحصة ---------- */
+const LITE='gemini-3.5-flash-lite',spent=new Set();
+const gm=k=>spent.has(cfg[k])?LITE:cfg[k];
+async function withLite(k,fn){try{return await fn(gm(k))}catch(e){if(e.quota&&gm(k)!==LITE){spent.add(cfg[k]);logErr('Gemini','نفدت حصة '+cfg[k]+'؛ انتقلت تلقائيًا إلى '+LITE);return await fn(LITE)}throw e}}
+
 /* ---------- محركات التفريغ: صوت ← نص ---------- */
 const STT_PROMPT='فرّغ هذا المقطع الصوتي العربي تفريغًا حرفيًا كما نُطق، دون تشكيل ولا تصحيح ولا زيادة ولا حذف ولا تعليق. إن لم يكن فيه كلام فأعد نصًا فارغًا. أعد النص وحده.';
 async function transcribe(blob){
@@ -111,9 +117,10 @@ async function transcribe(blob){
   if(e==='gemini'){
     const key=needKey('kGemini','Gemini');
     if(!/wav|mpeg|mp3|ogg|aac|flac/.test(blob.type)){try{blob=(await fileToChunks(blob,3600))[0]}catch(err){}}
-    const j=await jfetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.mGeminiStt)}:generateContent?key=${encodeURIComponent(key)}`,{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({contents:[{parts:[{text:STT_PROMPT},{inline_data:{mime_type:(blob.type||'audio/webm').split(';')[0],data:await b64(blob)}}]}],generationConfig:{temperature:0}})});
-    return((j.candidates||[])[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim();
+    const b64d=await b64(blob),mt=(blob.type||'audio/webm').split(';')[0];
+    return withLite('mGeminiStt',async M=>{const j=await jfetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(M)}:generateContent?key=${encodeURIComponent(key)}`,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({contents:[{parts:[{text:STT_PROMPT},{inline_data:{mime_type:mt,data:b64d}}]}],generationConfig:{temperature:0}})});
+    return((j.candidates||[])[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim();});
   }
   const url=e==='server'?cfg.srvUrl:'https://api.openai.com/v1/audio/transcriptions';
   if(!url)throw new Error('لا يوجد عنوان سيرفر في الإعدادات')
@@ -137,9 +144,10 @@ async function askAI(prompt){
       body:JSON.stringify({model:cfg.mGpt,response_format:{type:'json_object'},messages:[{role:'user',content:prompt}]})});
     return j.choices?.[0]?.message?.content||'';
   }
-  const j=await jfetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.mGemini)}:generateContent?key=${encodeURIComponent(needKey('kGemini','Gemini'))}`,{method:'POST',headers:{'Content-Type':'application/json'},
+  return withLite('mGemini',async M=>{
+  const j=await jfetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(M)}:generateContent?key=${encodeURIComponent(needKey('kGemini','Gemini'))}`,{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json'}})});
-  return((j.candidates||[])[0]?.content?.parts||[]).map(p=>p.text||'').join('');
+  return((j.candidates||[])[0]?.content?.parts||[]).map(p=>p.text||'').join('');});
 }
 const askJSON=async p=>parseJSON(await askAI(p));
 
@@ -301,19 +309,20 @@ async function fileToChunks(file,segSec=45){
 
 /* ---------- تفريغ مقطع يوتيوب برابطه (عبر Gemini، للمقاطع العامة فقط) ---------- */
 const ytId=u=>{const m=String(u).match(/(?:youtu\.be\/|v=|shorts\/|live\/|embed\/)([\w-]{11})/);return m&&m[1]};
-async function ytPart(url,a,b){
+async function ytPart(url,a,b){return withLite('mGeminiStt',M=>ytPart1(url,a,b,M))}
+async function ytPart1(url,a,b,M){
   const key=needKey('kGemini','Gemini');
   const prompt=`فرّغ الكلام المنطوق في هذا الجزء من المقطع (من الثانية ${a} إلى الثانية ${b}) تفريغًا حرفيًا كما نُطق، دون تشكيل ولا تصحيح ولا زيادة ولا حذف ولا تعليق ولا وصف للمشاهد. إن كان هذا الجزء بعد نهاية المقطع فأعد كلمة [[انتهى]] وحدها. إن لم يكن فيه كلام فأعد نصًا فارغًا.`;
   try{
     const j=await jfetch('https://generativelanguage.googleapis.com/v1beta/interactions',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
-      body:JSON.stringify({model:cfg.mGeminiStt,input:[{type:'video',uri:url,processing:{type:'static',start_offset:a,end_offset:b}},{type:'text',text:prompt}]})});
+      body:JSON.stringify({model:M,input:[{type:'video',uri:url,processing:{type:'static',start_offset:a,end_offset:b}},{type:'text',text:prompt}]})});
     if(j&&j.output_text)return String(j.output_text).trim();
     const st=(j&&j.steps||[]).filter(x=>x.type==='model_output').pop();
     return((st&&st.content)||[]).map(c=>c.text||'').join('').trim();
   }catch(e){
-    if(!/^(400|404)/.test(e.message))throw e;
+    if(e.quota||!/^(400|404)/.test(e.message))throw e;
     /* احتياط: الطريقة الأقدم */
-    const j=await jfetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.mGeminiStt)}:generateContent?key=${encodeURIComponent(key)}`,{method:'POST',headers:{'Content-Type':'application/json'},
+    const j=await jfetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(M)}:generateContent?key=${encodeURIComponent(key)}`,{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({contents:[{parts:[{file_data:{file_uri:url}},{text:prompt}]}],generationConfig:{temperature:0}})});
     return((j.candidates||[])[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim();
   }
