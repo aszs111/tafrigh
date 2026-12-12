@@ -371,7 +371,9 @@ $('rel').addEventListener('click',e=>{const b=e.target.closest('button[data-id]'
 $('graph').addEventListener('click',e=>{const g=e.target.closest('g[data-id]');if(g&&!rec)open(g.dataset.id)});
 $('search').addEventListener('input',renderList);
 ['title','speaker','kind'].forEach(k=>$(k).addEventListener('input',()=>{if(!cur)newSession();cur[k]=$(k).value;renderList();queueSave()}));
-$('manBtn').addEventListener('click',()=>{const t=$('manual').value.trim();if(!t)return;if(!cur)newSession();cur.raw+=(cur.raw?'\n':'')+t;$('raw').textContent=cur.raw;$('manual').value='';
+/* تنظيف نص منسوخ من «النص» في يوتيوب: حذف أسطر التوقيت ووصف المدة وعلامات [موسيقى] */
+function cleanTranscript(t){return t.split(/\n+/).map(l=>l.trim()).filter(l=>l&&!/^\d{1,2}(:\d{2}){1,2}$/.test(l)&&!/^[\d٠-٩]+\s*(ثانية|ثوان|ثوانٍ|دقيقة|دقائق|ساعة|ساعات|seconds?|minutes?|hours?)(\s*(و|،|,)?\s*[\d٠-٩]+\s*(ثانية|ثوان|ثوانٍ|دقيقة|دقائق|seconds?|minutes?))*$/i.test(l)).map(l=>l.replace(/^\d{1,2}(:\d{2}){1,2}\s*/,'').replace(/\[(موسيقى|تصفيق|Music|Applause)\]/gi,'').trim()).filter(Boolean).join(' ')}
+$('manBtn').addEventListener('click',()=>{const t=cleanTranscript($('manual').value.trim());if(!t)return;if(!cur)newSession();cur.raw+=(cur.raw?'\n':'')+t;$('raw').textContent=cur.raw;$('manual').value='';
   let buf='';t.split(/(?<=[.!؟?\n])\s+/).forEach(x=>{buf+=x+' ';if(buf.length>500){processChunk(buf);buf=''}});if(buf.trim())processChunk(buf)});
 $('anBtn').addEventListener('click',analyze);
 $('ntBtn').addEventListener('click',e=>{const on=$('out').classList.toggle('nonotes');e.currentTarget.textContent=on?'الحواشي: مخفية':'الحواشي: ظاهرة';e.currentTarget.setAttribute('aria-pressed',String(!on))});
