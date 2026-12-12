@@ -491,6 +491,13 @@ function exportPDF(withNotes){
   toast('اختر «حفظ بتنسيق PDF» في نافذة الطباعة');
   setTimeout(()=>{try{window.print()}catch(e){toast('تعذّر فتح الطباعة')}document.title=old},400);
 }
+/* PDF للملخص وحده */
+$('smPdf').addEventListener('click',()=>{const s=cur;if(!s||!s.digest){toast('لا ملخص بعد؛ اضغط «لخّص» أولًا');return}
+  const meta=[s.kind,s.speaker,s.date].filter(Boolean).map(esc).join(' · ');
+  $('printArea').innerHTML='<h1>'+esc(s.title||'تفريغ')+'</h1><div class="pm">ملخص — '+meta+'</div>'+sumHTML(s.digest).replace(/ style="[^"]*"/g,'').replace(/<p>/g,'<p style="font-size:15pt">').replace(/<li>/g,'<li style="font-size:15pt;line-height:1.8">');
+  const old=document.title;document.title=(s.title||'تفريغ')+' - ملخص';
+  toast('اختر «حفظ بتنسيق PDF» في نافذة الطباعة');
+  setTimeout(()=>{try{window.print()}catch(e){toast('تعذّر فتح الطباعة')}document.title=old},400)});
 $('pdfN').addEventListener('click',()=>exportPDF(true));
 $('pdf0').addEventListener('click',()=>exportPDF(false));
 
