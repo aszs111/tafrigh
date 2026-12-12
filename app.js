@@ -706,7 +706,7 @@ $('fileGo').addEventListener('click',async()=>{
 });
 
 /* ---------- قابلية التثبيت ---------- */
-const APPV='2026-12-12.12';
+const APPV='2026-12-12.13';
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
   /* إذا وصل إصدار جديد من عامل الخدمة تُعاد الصفحة مرة واحدة لتظهر النسخة الجديدة */
@@ -715,7 +715,7 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){
 /* تحديث يدوي: يمسح الذاكرة المؤقتة ويعيد التحميل */
 $('updBtn').addEventListener('click',async()=>{try{if('serviceWorker' in navigator){for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister()}if(window.caches)for(const k of await caches.keys())await caches.delete(k)}catch(e){}
   location.replace(location.pathname+'?u='+Date.now())});
-$('appVer').textContent='الإصدار '+APPV;
+$('appVer').innerHTML='الإصدار <bdi dir="ltr">'+APPV+'</bdi>';
 
 
 /* ---------- التثبيت والجولة التعريفية عند أول فتح ---------- */
@@ -745,6 +745,20 @@ $('tourSkip').addEventListener('click',tourDone);
 $('tourKeys').addEventListener('click',()=>{tourDone();$('setBtn').click()});
 $('helpBtn').addEventListener('click',()=>tourOpen(0));
 $('tour').addEventListener('keydown',e=>{if(e.key==='ArrowLeft')tourShow(tourI+1);if(e.key==='ArrowRight')tourShow(tourI-1)});
+
+/* ---------- عن التطبيق والملاحظات ---------- */
+/* بريد الملاحظات يُقرأ من ملف contact.json في المستودع: {"email":"..."} */
+let contactEmail='';
+async function loadContact(){if(contactEmail)return contactEmail;try{const r=await fetch('contact.json',{cache:'no-cache'});if(r.ok){const j=await r.json();if(j&&/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(j.email||''))contactEmail=j.email}}catch(e){}return contactEmail}
+async function aboutOpen(){$('aboutVer').innerHTML='الإصدار <bdi dir="ltr">'+APPV+'</bdi>';
+  if($('dlg').open)$('dlg').close();$('about').showModal();
+  const em=await loadContact();
+  $('mailAddr').textContent=em||'(لم يُضبط البريد بعد)';
+  $('mailLink').href=em?'mailto:'+em+'?subject='+encodeURIComponent('ملاحظات على تطبيق تفريغ')+'&body='+encodeURIComponent('\n\n—\nالإصدار: '+APPV):'#';
+  $('mailLink').style.visibility=em?'visible':'hidden';$('mailCopy').style.visibility=em?'visible':'hidden'}
+$('aboutBtn').addEventListener('click',aboutOpen);$('aboutBtn2').addEventListener('click',aboutOpen);
+$('aboutClose').addEventListener('click',()=>$('about').close());
+$('mailCopy').addEventListener('click',async()=>{try{if(!contactEmail)return;await navigator.clipboard.writeText(contactEmail);toast('نُسخ البريد')}catch(e){toast('اضغط مطولًا على البريد لنسخه')}});
 
 /* ---------- البدء ---------- */
 (async()=>{
