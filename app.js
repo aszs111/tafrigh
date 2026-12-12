@@ -62,7 +62,7 @@ function renderSide(){
   drawGraph();
 }
 function renderMeta(){const s=cur;['title','speaker'].forEach(k=>$(k).value=s?s[k]:'');$('kind').value=s?s.kind:'محاضرة';$('raw').textContent=s?s.raw:''}
-function renderAll(){renderList();renderMeta();renderOut();renderSide()}
+function renderAll(){renderList();renderMeta();renderOut();renderSide();typeof renderSum==='function'&&renderSum()}
 function drawGraph(){
   const svg=$('graph'),W=svg.clientWidth||300,H=260,n=S.length;
   if(!n){svg.innerHTML='';return}
@@ -447,6 +447,52 @@ $('expBtn').addEventListener('click',()=>{const a=document.createElement('a');a.
 $('impFile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const d=JSON.parse(await f.text());const arr=d.sessions||[];let n=0;arr.forEach(s=>{if(!s||!s.id)return;const i=S.findIndex(x=>x.id===s.id);if(i<0||(s.updated||0)>(S[i].updated||0)){if(i<0)S.push(s);else S[i]=s;saveOne(s);n++}});
     S.sort((a,b)=>(b.created||0)-(a.created||0));renderAll();toast('استُورد '+n+' تفريغًا')}catch(err){toast('الملف غير صالح')}});
+
+
+/* ---------- التلخيص ---------- */
+function renderSum(){const s=cur;const box=$('sumBox');if(!s||!s.digest){box.classList.add('hide');return}box.classList.remove('hide');$('sumOut').innerHTML=sumHTML(s.digest)}
+function sumHTML(t){let html='',inList=false;String(t).split(/\n+/).map(l=>l.trim()).filter(Boolean).forEach(l=>{
+  if(/^#{1,3}\s*/.test(l)){if(inList){html+='</ul>';inList=false}html+='<h3 style="font-size:23px;color:var(--main,#0f3b3a);margin:10px 0 4px">'+esc(l.replace(/^#+\s*/,''))+'</h3>'}
+  else if(/^[-•*]\s*/.test(l)){if(!inList){html+='<ul style="margin:0 0 8px;padding-inline-start:22px">';inList=true}html+='<li>'+esc(l.replace(/^[-•*]\s*/,''))+'</li>'}
+  else{if(inList){html+='</ul>';inList=false}html+='<p style="margin:0 0 8px">'+esc(l)+'</p>'}});if(inList)html+='</ul>';return html}
+$('smBtn').addEventListener('click',async()=>{
+  const s=cur;if(!s)return;const body=s.blocks.filter(b=>b.t!=='pend').map(b=>b.x).join('\n');
+  if(!body.trim()){toast('لا نص لتلخيصه بعد');return}
+  $('smBtn').disabled=true;$('smBtn').textContent='يلخّص…';$('sumBox').classList.remove('hide');$('sumOut').textContent='جارٍ التلخيص…';$('sumBox').scrollIntoView({block:'nearest',behavior:'smooth'});
+  try{
+    const t=await askAI(`لخّص هذا التفريغ العربي (${s.kind}${s.speaker?' للمتكلم '+s.speaker:''}) تلخيصًا علميًا أمينًا، من كلام المتكلم وحده دون إضافة معلومات من خارجه ولا تقييم.
+اكتب بالعربية بهذا الشكل، نصًا عاديًا لا JSON:
+## الفكرة العامة
+سطران أو ثلاثة.
+## المسائل والنقاط
+- نقطة لكل مسألة أو فكرة بالترتيب الذي ذكره المتكلم.
+## الأدلة والشواهد
+- الآيات والأحاديث والأقوال التي استدل بها كما ذكرها (احذف هذا القسم إن لم يوجد).
+## الخلاصة والترجيح
+- ما رجّحه المتكلم أو انتهى إليه.
+النص:
+${body.slice(0,40000)}`);
+    s.digest=String(t).trim().replace(/^```\w*\s*|```$/g,'');renderSum();saveOne(s);toast('تم التلخيص');
+  }catch(e){logErr('التلخيص',e.message);renderSum()}
+  $('smBtn').disabled=false;$('smBtn').textContent='لخّص';
+});
+$('smCp').addEventListener('click',async()=>{if(!cur||!cur.digest)return;try{await navigator.clipboard.writeText(cur.digest.replace(/^#+\s*/gm,''));toast('نُسخ الملخص')}catch(e){toast('تعذّر النسخ')}});
+
+/* ---------- التصدير إلى PDF (بالطباعة: «حفظ بتنسيق PDF») ---------- */
+function exportPDF(withNotes){
+  const s=cur;if(!s||!s.blocks.some(b=>b.t!=='pend')){toast('لا نص للتصدير بعد');return}
+  const notes=[];const sup=b=>withNotes?(b.n||[]).map(n=>{notes.push(n);return'<sup>('+notes.length+')</sup>'}).join(''):'';
+  const body=s.blocks.filter(b=>b.t!=='pend').map(b=>b.t==='h'?'<h3>'+esc(b.x)+'</h3>':b.t==='q'?'<blockquote>'+esc(b.x)+sup(b)+'</blockquote>':'<p>'+esc(b.x)+sup(b)+'</p>').join('');
+  const meta=[s.kind,s.speaker,s.date].filter(Boolean).map(esc).join(' · ');
+  const sum=$('sumPdf').checked&&s.digest?'<div class="sum"><h2 style="margin-top:0">الملخص</h2>'+sumHTML(s.digest).replace(/ style="[^"]*"/g,'')+'</div>':'';
+  const hm=withNotes&&notes.length?'<div class="hm"><ol>'+notes.map(n=>'<li><span class="k">['+esc(n.k||'تعليق')+']</span> '+esc(n.x)+'</li>').join('')+'</ol></div>':'';
+  $('printArea').innerHTML='<h1>'+esc(s.title||'تفريغ')+'</h1><div class="pm">'+meta+'</div>'+sum+body+hm;
+  const old=document.title;document.title=(s.title||'تفريغ')+(withNotes?' - بالحواشي':'');
+  toast('اختر «حفظ بتنسيق PDF» في نافذة الطباعة');
+  setTimeout(()=>{try{window.print()}catch(e){toast('تعذّر فتح الطباعة')}document.title=old},400);
+}
+$('pdfN').addEventListener('click',()=>exportPDF(true));
+$('pdf0').addEventListener('click',()=>exportPDF(false));
 
 /* ---------- البدء ---------- */
 (async()=>{
