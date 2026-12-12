@@ -1,0 +1,19 @@
+{
+  "name": "تفريغ",
+  "short_name": "تفريغ",
+  "description": "تفريغ المحاضرات والخطب واللقاءات: تسجيل وتفريغ وتشكيل وحواشٍ وتلخيص",
+  "lang": "ar",
+  "dir": "rtl",
+  "id": "/tafrigh/",
+  "start_url": "/tafrigh/",
+  "scope": "/tafrigh/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fbfaf7",
+  "theme_color": "#0f3b3a",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

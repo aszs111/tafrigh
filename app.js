@@ -546,6 +546,9 @@ document.addEventListener('click',e=>{const u=e.target.closest('.fsUp'),d=e.targ
 $('kashBtn').addEventListener('click',()=>{VIEW.kash=!VIEW.kash;saveView();applyView()});
 applyView();
 
+/* ---------- قابلية التثبيت ---------- */
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+
 /* ---------- البدء ---------- */
 (async()=>{
   idb=await openDB();
