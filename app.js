@@ -8,8 +8,10 @@ const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth
 
 /* ---------- الإعدادات ---------- */
 const DEF={engine:'gemini',ai:'claude',every:10,tash:'full',kGemini:'',kOpenai:'',kClaude:'',srvUrl:'',
-  mGeminiStt:'gemini-2.5-flash',mWhisper:'whisper-1',mClaude:'claude-sonnet-5-5',mGpt:'gpt-4o',mGemini:'gemini-2.5-flash'};
+  mGeminiStt:'gemini-3.8-flash',mWhisper:'whisper-1',mClaude:'claude-sonnet-5-5',mGpt:'gpt-4o',mGemini:'gemini-3.8-flash'};
 let cfg={...DEF};try{Object.assign(cfg,JSON.parse(localStorage.getItem('tafrigh-cfg'))||{})}catch(e){}
+/* ترقية أسماء النماذج القديمة المحفوظة */
+['mGeminiStt','mGemini'].forEach(k=>{if(/^gemini-2\.5/.test(cfg[k]||''))cfg[k]=DEF[k]});
 const saveCfg=()=>{try{localStorage.setItem('tafrigh-cfg',JSON.stringify(cfg))}catch(e){}};
 const FIELDS=['engine','ai','every','tash','kGemini','kOpenai','kClaude','srvUrl','mGeminiStt','mWhisper','mClaude','mGpt','mGemini'];
 
