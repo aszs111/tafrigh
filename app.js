@@ -390,10 +390,15 @@ function cleanTranscript(t){
 function splitWords(t,n=90){const w=t.split(/\s+/).filter(Boolean),out=[];let cur=[];w.forEach(x=>{cur.push(x);if(cur.length>=n&&/[.!؟?،:]$/.test(x)||cur.length>=n+30){out.push(cur.join(' '));cur=[]}});if(cur.length)out.push(cur.join(' '));return out}
 $('manBtn').addEventListener('click',()=>{const t=cleanTranscript($('manual').value.trim());if(!t)return;if(!cur)newSession();cur.raw+=(cur.raw?'\n':'')+t;$('raw').textContent=cur.raw;$('manual').value='';
   splitWords(t).forEach(x=>processChunk(x))});
+/* تأكيد بضغطتين: يتغير نص الزر نفسه ويبقى جاهزًا 10 ثوانٍ */
+const armT={};
+function armed(id,label){const b=$(id);if(armT[id]){clearTimeout(armT[id].t);b.textContent=armT[id].old;b.style.background='';b.style.color='';delete armT[id];return true}
+  armT[id]={old:b.textContent,t:setTimeout(()=>{b.textContent=armT[id].old;b.style.background='';b.style.color='';delete armT[id]},10000)};
+  b.textContent=label;b.style.background='#e8251a';b.style.color='#fff';return false}
 /* إعادة معالجة التفريغ كله من نصه الخام */
 let reArm=0;
 $('reBtn').addEventListener('click',()=>{if(!cur||rec)return;const raw=cleanTranscript(cur.raw||'');if(!raw){toast('لا نص خام لهذا التفريغ');return}
-  if(Date.now()-reArm>3000){reArm=Date.now();toast('اضغط «أعد المعالجة» مرة أخرى للتأكيد؛ ستُستبدل المعالجة الحالية');return}
+  if(!armed('reBtn','اضغط هنا للتأكيد'))return;
   cur.raw=raw;$('raw').textContent=raw;cur.blocks=[];renderOut();splitWords(raw).forEach(x=>processChunk(x));saveOne(cur)});
 $('anBtn').addEventListener('click',analyze);
 $('ntBtn').addEventListener('click',e=>{const on=$('out').classList.toggle('nonotes');e.currentTarget.textContent=on?'الحواشي: مخفية':'الحواشي: ظاهرة';e.currentTarget.setAttribute('aria-pressed',String(!on))});
@@ -402,7 +407,7 @@ $('cpBtn').addEventListener('click',async()=>{if(!cur)return;const notes=[];cons
   const t=(cur.title?cur.title+'\n\n':'')+body+(notes.length?'\n\n__________\n'+notes.map((n,i)=>'('+(i+1)+') '+(n.k?n.k+': ':'')+n.x).join('\n'):'');
   try{await navigator.clipboard.writeText(t);toast('نُسخ التفريغ')}catch(e){toast('تعذّر النسخ')}});
 let delArm=0;
-$('dlBtn').addEventListener('click',()=>{if(!cur||rec)return;if(Date.now()-delArm>3000){delArm=Date.now();toast('اضغط «حذف» مرة أخرى للتأكيد');return}
+$('dlBtn').addEventListener('click',()=>{if(!cur||rec)return;if(!armed('dlBtn','تأكيد الحذف'))return;
   const id=cur.id;S=S.filter(x=>x.id!==id);S.forEach(x=>{const n=(x.rels||[]).length;x.rels=(x.rels||[]).filter(r=>r.id!==id);if(x.rels.length!==n)saveOne(x)});delOne(id);cur=S[0]||null;renderAll();toast('حُذف التفريغ')});
 $('setBtn').addEventListener('click',()=>{FIELDS.forEach(f=>{$(f).value=String(cfg[f]??'')});keyHint();$('dlg').showModal()});
 function keyHint(){const a=$('ai').value,e=$('engine').value;const m=[];if(!$(AIKEY[a]).value.trim())m.push('نموذج المعالجة المختار ليس له مفتاح؛ سيُستعمل نموذج آخر له مفتاح.');if(e==='gemini'&&!$('kGemini').value.trim()||e==='whisper'&&!$('kOpenai').value.trim()||e==='server'&&!$('srvUrl').value.trim())m.push('محرك التفريغ المختار ينقصه مفتاحه أو عنوانه.');$('keyHint').textContent=m.join(' ')}
