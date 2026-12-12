@@ -69,7 +69,7 @@ header{background:var(--main);color:#fff;padding:18px 16px 22px}
 #out{padding:14px 18px;min-height:320px;font-size:var(--fs,24px);line-height:2;overflow-wrap:anywhere;max-width:100%;overflow-x:hidden}
 .kj{text-align:justify}.kj .ln{display:block;text-align:justify;text-align-last:justify}.kj .ln.last{text-align-last:start}
 #sumOut{font-size:calc(var(--fs,24px) * .88)!important;overflow-wrap:anywhere;overflow-x:hidden}
-.zoom{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 12px;border-bottom:1px solid var(--line)}.zoom button{min-width:44px;font-size:18px}#fsVal{min-width:48px;text-align:center;color:var(--mute);font-size:17px}
+.zoom{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 12px;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:4;background:var(--bg);box-shadow:0 2px 6px #0001}.zoom button{min-width:44px;font-size:18px}.fsVal{min-width:48px;text-align:center;color:var(--mute);font-size:17px}
 #out h3{font-size:28px;color:var(--main);margin:14px 0 4px}
 #out p{margin:0 0 10px}
 #out blockquote{margin:8px 0 12px;padding:6px 14px;border-inline-start:4px solid var(--acc);background:var(--main2);border-radius:6px}
@@ -119,11 +119,12 @@ textarea#manual{width:100%;min-height:90px;border:0;border-top:1px solid var(--l
     <div class="bh"><b>نص المتكلم (الأصل) وحواشيه</b>
      <div class="tools"><button id="ntBtn" type="button" aria-pressed="true">الحواشي: ظاهرة</button><button id="reBtn" type="button">أعد المعالجة</button><button id="anBtn" type="button">حلّل واربط</button><button id="smBtn" type="button">لخّص</button><button id="pdfN" type="button">PDF بالحواشي</button><button id="pdf0" type="button">PDF بدون حواشٍ</button><button id="cpBtn" type="button">نسخ</button><button id="dlBtn" type="button">حذف</button></div>
     </div>
-    <div class="zoom"><button id="fsDn" type="button" aria-label="تصغير الخط">ا−</button><span id="fsVal">100%</span><button id="fsUp" type="button" aria-label="تكبير الخط">ا+</button><button id="kashBtn" type="button">الكشيدة: مفعّلة</button></div>
+    <div class="zoom"><button class="fsDn" type="button" aria-label="تصغير الخط">ا−</button><span class="fsVal">100%</span><button class="fsUp" type="button" aria-label="تكبير الخط">ا+</button><button id="kashBtn" type="button">الكشيدة: مفعّلة</button></div>
     <div id="out"><div class="empty">اضغط «ابدأ التسجيل» أو الصق نصًا؛ يظهر هنا كلام المتكلم بحروفه مشكولًا مرقّمًا، وكل تعليق في الحاشية.</div></div>
    </div>
    <div class="box hide" id="sumBox">
     <div class="bh"><b>الملخص</b><div class="tools"><label style="font-size:17px;display:flex;align-items:center;gap:6px"><input type="checkbox" id="sumPdf" checked> مع الملخص في PDF</label><button id="smCp" type="button">نسخ الملخص</button><button id="smPdf" type="button">PDF الملخص</button></div></div>
+    <div class="zoom"><button class="fsDn" type="button" aria-label="تصغير الخط">ا−</button><span class="fsVal">100%</span><button class="fsUp" type="button" aria-label="تكبير الخط">ا+</button></div>
     <div id="sumOut" style="padding:12px 18px;font-size:21px;line-height:1.9"></div>
    </div>
   </div>
@@ -229,6 +230,6 @@ dialog p{color:var(--mute);font-size:17px;line-height:1.5;margin:4px 0}
 #fbar button{background:#fff;color:#e8251a;border:0;border-radius:999px;font-weight:700}#fTimer{font-variant-numeric:tabular-nums;font-size:22px}</style>
 <div id="fbar" class="hide" role="status"><span>● يسجّل</span><span id="fTimer">00:00</span><button id="fStop" type="button">إيقاف</button></div>
 
-<script src="app.js?v=kash1"></script>
+<script src="app.js?v=zoom2"></script>
 </body>
 </html>

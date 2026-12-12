@@ -537,9 +537,12 @@ function justifyAll(root){(root||document).querySelectorAll('.kj').forEach(justi
 let jT=null;const rejust=()=>{clearTimeout(jT);jT=setTimeout(()=>{justifyAll($('out'));justifyAll($('sumOut'))},120)};
 new ResizeObserver(rejust).observe($('out'));
 document.fonts&&document.fonts.ready.then(rejust);
-function applyView(){document.documentElement.style.setProperty('--fs',VIEW.fs+'px');$('fsVal').textContent=Math.round(VIEW.fs/24*100)+'%';$('kashBtn').textContent=VIEW.kash?'الكشيدة: مفعّلة':'الكشيدة: موقفة';rejust()}
-$('fsUp').addEventListener('click',()=>{VIEW.fs=Math.min(48,VIEW.fs+2);saveView();applyView()});
-$('fsDn').addEventListener('click',()=>{VIEW.fs=Math.max(16,VIEW.fs-2);saveView();applyView()});
+function applyView(){document.documentElement.style.setProperty('--fs',VIEW.fs+'px');document.querySelectorAll('.fsVal').forEach(e=>e.textContent=Math.round(VIEW.fs/24*100)+'%');$('kashBtn').textContent=VIEW.kash?'الكشيدة: مفعّلة':'الكشيدة: موقفة';rejust()}
+/* أزرار التكبير والتصغير: في أعلى كل مربع وتبقى ظاهرة أثناء النزول، مع إبقاء موضع القراءة */
+function zoomBy(d,btn){const box=btn.closest('.box'),ref=box&&box.querySelector('#out,#sumOut');const r0=ref?ref.getBoundingClientRect().top:0;const top=-r0,h0=ref?ref.scrollHeight:1;
+  VIEW.fs=Math.max(16,Math.min(48,VIEW.fs+d));saveView();applyView();
+  if(ref&&top>0)setTimeout(()=>{const h1=ref.scrollHeight;const y=ref.getBoundingClientRect().top+scrollY+top*(h1/h0);scrollTo({top:y,behavior:'instant'})},160)}
+document.addEventListener('click',e=>{const u=e.target.closest('.fsUp'),d=e.target.closest('.fsDn');if(u)zoomBy(2,u);else if(d)zoomBy(-2,d)});
 $('kashBtn').addEventListener('click',()=>{VIEW.kash=!VIEW.kash;saveView();applyView()});
 applyView();
 
