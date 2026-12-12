@@ -344,7 +344,7 @@ async function fileToChunks(file,segSec=45){
 }
 
 /* ---------- تفريغ مقطع يوتيوب برابطه (عبر Gemini، للمقاطع العامة فقط) ---------- */
-const ytId=u=>{const m=String(u).match(/(?:youtu\.be\/|v=|shorts\/|live\/|embed\/)([\w-]{11})/);return m&&m[1]};
+const ytId=u=>{const m=String(u).match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/live\/|\/embed\/|\/v\/)([\w-]{11})(?![\w-])/);return m&&m[1]};
 async function ytPart(url,a,b){return withLite('mGeminiStt',M=>ytPart1(url,a,b,M))}
 async function ytPart1(url,a,b,M){
   const key=needKey('kGemini','Gemini');
@@ -412,11 +412,13 @@ $('ytBtn').addEventListener('click',async()=>{
 });
 /* استقبال المشاركة من تطبيق يوتيوب (بعد تثبيت التطبيق) */
 function handleShare(){
-  const q=new URLSearchParams(location.search);const t=[q.get('url'),q.get('text'),q.get('title')].filter(Boolean).join(' ');
+  const q=new URLSearchParams(location.search);let t=[q.get('url'),q.get('text'),q.get('title')].filter(Boolean).join(' ');
   if(!t)return;history.replaceState(null,'',location.pathname);
-  const m=t.match(/https?:\/\/\S+/);const link=m?m[0]:t;
-  if(!ytId(link)){toast('ما شاركته ليس رابط مقطع يوتيوب');return}
-  newSession();cur.src='yt';saveOne(cur);showPane('yt');$('ytUrl').value=link;ytPreview();
+  /* بعض التطبيقات ترسل الرابط مرمَّزًا مرتين، فيُفك الترميز حتى يستقر */
+  for(let i=0;i<3&&/%[0-9A-F]{2}/i.test(t);i++){try{t=decodeURIComponent(t)}catch(e){break}}
+  const id=ytId(t)||ytId(t.replace(/\s+/g,''));
+  if(!id){logErr('مشاركة','لم أجد رابط مقطع فيما وصل: '+t.slice(0,200));return}
+  newSession();cur.src='yt';saveOne(cur);showPane('yt');$('ytUrl').value='https://youtu.be/'+id;ytPreview();
   $('ytBtn').scrollIntoView({block:'center'});toast('وصل الرابط؛ اضغط «فرّغ المقطع»');
 }
 if(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia&&!/Android|iPhone|iPad/i.test(navigator.userAgent))$('tabBtn').classList.remove('hide');
