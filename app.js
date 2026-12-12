@@ -37,10 +37,17 @@ let S=[],cur=null;
 function blank(){return{id:uid(),title:'',kind:'محاضرة',speaker:'',date:today(),raw:'',blocks:[],topics:[],keywords:[],summary:'',refs:[],rels:[],created:Date.now(),updated:Date.now()}}
 function newSession(){const s=blank();S.unshift(s);open(s.id);saveOne(s)}
 function open(id){cur=S.find(x=>x.id===id)||null;renderAll();showPane(cur&&cur.src);if(cur&&cur.src==='yt'&&cur.yt&&cur.yt.id&&typeof ytPreview==='function'){$('ytUrl').value='https://youtu.be/'+cur.yt.id;ytPreview()}}
+/* القائمة: آخر ثلاثة تفريغات ظاهرة، والبقية في قائمة منسدلة؛ وعند البحث تظهر كل النتائج */
+let moreOpen=false;
 function renderList(){
   const q=$('search').value.trim();
-  const arr=S.filter(s=>!q||(s.title+' '+s.topics.join(' ')+' '+s.speaker).includes(q));
-  $('list').innerHTML=arr.length?arr.map(s=>`<li><button type="button" data-id="${esc(s.id)}" class="${cur&&cur.id===s.id?'cur':''}">${esc(s.title||'تفريغ بلا عنوان')}<small>${esc(s.kind)} · ${esc(s.speaker||'—')} · ${esc(s.date)}</small></button></li>`).join(''):'<li class="empty" style="padding:10px">لا تفريغات بعد</li>';
+  const arr=S.filter(s=>!q||(s.title+' '+s.topics.join(' ')+' '+s.speaker).includes(q)).sort((a,b)=>(b.updated||b.created||0)-(a.updated||a.created||0));
+  const li=s=>`<li><button type="button" data-id="${esc(s.id)}" class="${cur&&cur.id===s.id?'cur':''}">${esc(s.title||'تفريغ بلا عنوان')}<small>${esc(s.kind)} · ${esc(s.speaker||'—')} · ${esc(s.date)}</small></button></li>`;
+  if(!arr.length){$('list').innerHTML='<li class="empty" style="padding:10px">'+(q?'لا نتائج':'لا تفريغات بعد')+'</li>';return}
+  if(q||arr.length<=3){$('list').innerHTML=arr.map(li).join('');return}
+  const top=arr.slice(0,3),rest=arr.slice(3);
+  $('list').innerHTML=top.map(li).join('')+`<li><details id="moreList"${moreOpen||rest.some(s=>cur&&cur.id===s.id)?' open':''}><summary style="cursor:pointer;padding:8px 4px;color:var(--mute);font-size:18px">بقية التفريغات (${rest.length})</summary><ul class="list" style="margin-top:6px;max-height:none">${rest.map(li).join('')}</ul></details></li>`;
+  $('moreList').addEventListener('toggle',e=>{moreOpen=e.target.open});
 }
 function renderOut(){
   const o=$('out');
