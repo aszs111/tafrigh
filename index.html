@@ -251,7 +251,7 @@ dialog p{color:var(--mute);font-size:17px;line-height:1.5;margin:4px 0}
  <p>المفاتيح تُحفظ في هذا المتصفح وحده، وتُرسل مباشرة إلى الشركة صاحبة النموذج.</p>
  <h3 style="font-size:22px;margin-top:14px">النسخ الاحتياطي</h3>
  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button id="expBtn" type="button">تصدير كل التفريغات</button><label class="fileBtn" style="margin:0"><input id="impFile" type="file" accept=".json" hidden><span>استيراد نسخة</span></label></div>
- <div style="text-align:end;margin-top:12px"><button id="dlgClose" type="button">حفظ</button></div>
+ <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap"><span><button id="updBtn" type="button">⟳ حدّث التطبيق</button> <small id="appVer" style="color:var(--mute)"></small></span><button id="dlgClose" type="button">حفظ</button></div>
 </dialog>
 <dialog id="newDlg">
  <h2 style="font-size:30px">تفريغ جديد — من أين؟</h2>
@@ -290,6 +290,6 @@ dialog p{color:var(--mute);font-size:17px;line-height:1.5;margin:4px 0}
 #fbar button{background:#fff;color:#e8251a;border:0;border-radius:999px;font-weight:700}#fTimer{font-variant-numeric:tabular-nums;font-size:22px}</style>
 <div id="fbar" class="hide" role="status"><span>● يسجّل</span><span id="fTimer">00:00</span><button id="fStop" type="button">إيقاف</button></div>
 
-<script src="app.js?v=list1"></script>
+<script src="app.js?v=list2"></script>
 </body>
 </html>

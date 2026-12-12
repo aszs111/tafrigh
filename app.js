@@ -706,7 +706,16 @@ $('fileGo').addEventListener('click',async()=>{
 });
 
 /* ---------- قابلية التثبيت ---------- */
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+const APPV='2026-12-12.11';
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+  /* إذا وصل إصدار جديد من عامل الخدمة تُعاد الصفحة مرة واحدة لتظهر النسخة الجديدة */
+  let reloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloaded||rec||(typeof ytBusy!=='undefined'&&ytBusy)||pdfBusy)return;reloaded=true;location.reload()});
+}
+/* تحديث يدوي: يمسح الذاكرة المؤقتة ويعيد التحميل */
+$('updBtn').addEventListener('click',async()=>{try{if('serviceWorker' in navigator){for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister()}if(window.caches)for(const k of await caches.keys())await caches.delete(k)}catch(e){}
+  location.replace(location.pathname+'?u='+Date.now())});
+$('appVer').textContent='الإصدار '+APPV;
 
 /* ---------- البدء ---------- */
 (async()=>{
