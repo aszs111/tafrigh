@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تفريغ</title>
+<meta name="description" content="تطبيق تفريغ صوتي عربي للمحاضرات والخطب واللقاءات وجلسات الحوار: يسجّل الصوت ويحوّله إلى نص كل عشر ثوانٍ، ثم يشكّله وينسّقه بالذكاء الاصطناعي. كل تفريغ قسم مستقل له موضوعات ومراجع من الشاملة وتراث، وتظهر الروابط بين الأقسام في شبكة. يشبه برامج التفريغ والتدوين الصوتي.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Markazi+Text:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf7,#0d1716);--ink:light-dark(#14201f,#e9eeec);--mute:light-dark(#5d6b69,#9fb0ad);--main:#0f3b3a;--main2:light-dark(#e3ecea,#16302e);--acc:#d98e04;--line:light-dark(#d8dfdd,#243a38);--card:light-dark(#fff,#122220)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:21px/1.7 "Markazi Text","Noto Naskh Arabic",serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:6px 14px;min-height:44px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+h1,h2,h3{line-height:1.1;margin:0}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--main);color:#fff;padding:18px 16px 22px}
+.hd{max-width:1240px;margin:auto;display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
+.brand h1{font-size:48px;font-weight:700}
+.brand p{margin:2px 0 0;color:#cfe0dd;font-size:19px}
+.rec{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#recBtn{background:var(--acc);color:#1b1200;border:0;font-weight:700;font-size:22px;padding:8px 22px;border-radius:999px;display:flex;gap:10px;align-items:center}
+#recBtn .dot{width:14px;height:14px;border-radius:50%;background:#1b1200}
+#recBtn.on{background:#e8251a;color:#fff}#recBtn.on .dot{background:#fff;animation:p 1s infinite}
+@keyframes p{50%{opacity:.25}}
+.hb{background:transparent;color:#fff;border-color:#ffffff55}
+#timer{font-variant-numeric:tabular-nums;color:#ffd789;font-size:22px;min-width:60px}
+</style>
+<header><div class="hd">
+ <div class="brand"><h1>تفريغ</h1><p>سجّل الدرس، وكل عشر ثوانٍ يُفرَّغ ويُشكَّل ويُنسَّق، ثم يُربط بغيره وبكتب التراث</p></div>
+ <div class="rec">
+  <span id="timer">00:00</span>
+  <button id="recBtn" type="button"><span class="dot"></span><span id="recLbl">ابدأ التسجيل</span></button>
+  <button id="newBtn" class="hb" type="button">تفريغ جديد</button>
+  <button id="setBtn" class="hb" type="button">الإعدادات</button>
+ </div>
+</div></header>
+
+<style>
+.wrap{max-width:1240px;margin:auto;padding:16px;display:grid;grid-template-columns:260px minmax(0,1fr) 320px;gap:16px}
+@media(max-width:1000px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.panel h2{font-size:26px;margin-bottom:8px;color:var(--main)}
+:root[data-theme=dark] .panel h2{color:#8fd1c9}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .panel h2{color:#8fd1c9}}
+.list{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:60vh;overflow:auto}
+.list li button{width:100%;text-align:start;display:block;border-color:transparent;background:var(--main2)}
+.list li button.cur{border-color:var(--acc);box-shadow:inset 4px 0 0 var(--acc)}
+.list small{display:block;color:var(--mute);font-size:16px;line-height:1.3}
+#search{width:100%;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:18px;margin-bottom:8px;min-height:44px}
+.meta{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:8px;margin-bottom:10px}
+@media(max-width:600px){.meta{grid-template-columns:minmax(0,1fr)}}
+.meta input,.meta select{width:100%;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-height:44px;font-size:20px}
+#title{font-weight:700;font-size:24px}
+.boxes{display:grid;gap:12px}
+.box{border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.box>.bh{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.bh b{font-size:20px}.bh span{color:var(--mute);font-size:16px}
+#raw{padding:10px 14px;min-height:90px;max-height:200px;overflow:auto;color:var(--mute);font-size:19px;white-space:pre-wrap}
+#raw i{color:var(--acc);font-style:normal}
+#out{padding:14px 18px;min-height:320px;font-size:24px;line-height:2}
+#out h3{font-size:28px;color:var(--main);margin:14px 0 4px}
+#out p{margin:0 0 10px}
+#out blockquote{margin:8px 0 12px;padding:6px 14px;border-inline-start:4px solid var(--acc);background:var(--main2);border-radius:6px}
+#out .q{font-size:26px}
+#out .pend{color:var(--mute);font-size:18px}
+#out sup a{color:var(--acc);text-decoration:none;font-weight:700;font-size:16px;padding:0 2px}
+.hamish{border-top:1px solid var(--line);margin-top:16px;padding-top:8px;font-size:18px;line-height:1.6}
+.hamish::before{content:"";display:block;width:120px;border-top:2px solid var(--acc);margin:-9px 0 8px}
+.hamish ol{margin:0;padding-inline-start:28px}
+.hamish li{margin-bottom:6px}
+.hamish .k{display:inline-block;background:var(--main2);border-radius:6px;padding:0 6px;font-size:14px;margin-inline-end:6px;color:var(--mute)}
+.hamish li:target{background:var(--main2)}
+#out.nonotes sup,#out.nonotes .hamish{display:none}
+.empty{color:var(--mute);text-align:center;padding:40px 10px;font-size:20px}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+.tools button{font-size:18px}
+textarea#manual{width:100%;min-height:90px;border:0;border-top:1px solid var(--line);background:transparent;padding:10px 14px;font-size:19px;resize:vertical}
+</style>
+<main class="wrap">
+ <aside class="panel">
+  <h2>التفريغات</h2>
+  <input id="search" type="search" placeholder="ابحث في العناوين والموضوعات">
+  <ul id="list" class="list"></ul>
+  <p id="store" style="color:var(--mute);font-size:15px;margin:8px 0 0"></p>
+ </aside>
+
+ <section class="panel">
+  <div class="meta">
+   <input id="title" placeholder="عنوان التفريغ" aria-label="العنوان">
+   <select id="kind" aria-label="النوع"><option>محاضرة</option><option>خطبة</option><option>لقاء</option><option>جلسة حوار</option><option>درس</option></select>
+   <input id="speaker" placeholder="المتحدث" aria-label="المتحدث">
+  </div>
+  <div class="boxes">
+   <div class="box">
+    <div class="bh"><b>النص الخام</b><span id="rawState">ينتظر التسجيل — يُرسل للمعالجة كل 10 ثوانٍ</span></div>
+    <div id="raw"></div>
+    <textarea id="manual" placeholder="أو الصق نصًا مفرّغًا هنا ثم اضغط «عالج النص»"></textarea>
+    <div class="bh" style="border:0"><span id="micNote"></span><span class="tools"><label class="fileBtn"><input id="audFile" type="file" accept="audio/*,video/*" hidden><span>فرّغ ملفًا صوتيًا</span></label><button id="manBtn" type="button">عالج النص</button></span></div>
+   </div>
+   <div class="box">
+    <div class="bh"><b>نص المتكلم (الأصل) وحواشيه</b>
+     <div class="tools"><button id="ntBtn" type="button" aria-pressed="true">الحواشي: ظاهرة</button><button id="anBtn" type="button">حلّل واربط</button><button id="cpBtn" type="button">نسخ</button><button id="dlBtn" type="button">حذف</button></div>
+    </div>
+    <div id="out"><div class="empty">اضغط «ابدأ التسجيل» أو الصق نصًا؛ يظهر هنا كلام المتكلم بحروفه مشكولًا مرقّمًا، وكل تعليق في الحاشية.</div></div>
+   </div>
+  </div>
+ </section>
+
+<style>
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;padding:0;list-style:none}
+.tags li{background:var(--main2);border-radius:999px;padding:0 12px;font-size:18px}
+#summary{font-size:19px;margin:0 0 12px}
+.refs{list-style:none;padding:0;margin:0 0 12px;display:grid;gap:8px}
+.refs a{color:var(--ink);text-decoration:none;display:block;border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:18px;line-height:1.4}
+.refs a:hover{border-color:var(--acc)}
+.refs small{display:block;color:var(--mute);font-size:15px}
+.src{display:inline-block;background:var(--acc);color:#1b1200;border-radius:6px;padding:0 6px;font-size:14px;margin-inline-end:6px}
+#graph{width:100%;height:260px;display:block;background:var(--bg);border-radius:10px;border:1px solid var(--line)}
+.rel{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px}
+.rel button{width:100%;text-align:start;font-size:17px;line-height:1.4}
+.rel small{display:block;color:var(--mute)}
+h4{margin:12px 0 6px;font-size:21px}
+</style>
+ <aside class="panel">
+  <h2>الحاشية العامة</h2>
+  <p id="summary" style="color:var(--mute)">بعد «حلّل واربط» تظهر هنا الموضوعات والمراجع والتفريغات المرتبطة.</p>
+  <ul id="tags" class="tags"></ul>
+  <h4>مراجع من التراث</h4>
+  <ul id="refs" class="refs"></ul>
+  <h4>شبكة الترابط بين التفريغات</h4>
+  <svg id="graph" role="img" aria-label="شبكة الترابط"></svg>
+  <ul id="rel" class="rel"></ul>
+ </aside>
+</main>
+
+<style>
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);max-width:560px;width:calc(100% - 24px)}
+dialog::backdrop{background:#0008}
+dialog label{display:block;margin:10px 0 4px;font-weight:600}
+dialog input:not([type=file]){width:100%;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);min-height:44px;font-size:16px}
+.fileBtn{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 14px;min-height:44px;cursor:pointer;background:var(--card)}
+dialog select{width:100%;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);min-height:44px}
+dialog p{color:var(--mute);font-size:17px;line-height:1.5;margin:4px 0}
+#toast{position:fixed;bottom:16px;inset-inline:16px;margin:auto;max-width:520px;background:var(--main);color:#fff;padding:10px 16px;border-radius:12px;text-align:center;opacity:0;pointer-events:none;transition:opacity .3s}
+#toast.show{opacity:1}
+</style>
+<dialog id="dlg">
+ <h2 style="font-size:30px">الإعدادات</h2>
+ <label for="engine">محرك التفريغ (صوت ← نص)</label>
+ <select id="engine">
+  <option value="gemini">Gemini</option>
+  <option value="whisper">OpenAI Whisper</option>
+  <option value="server">Whisper على سيرفري (واجهة متوافقة مع OpenAI)</option>
+ </select>
+ <label for="ai">نموذج المعالجة (تشكيل وحواشٍ وربط)</label>
+ <select id="ai">
+  <option value="claude">Claude</option>
+  <option value="chatgpt">ChatGPT</option>
+  <option value="gemini">Gemini</option>
+ </select>
+ <label for="kGemini">مفتاح Gemini</label><input id="kGemini" type="password" autocomplete="off" dir="ltr">
+ <label for="kOpenai">مفتاح OpenAI</label><input id="kOpenai" type="password" autocomplete="off" dir="ltr">
+ <label for="kClaude">مفتاح Claude (Anthropic)</label><input id="kClaude" type="password" autocomplete="off" dir="ltr">
+ <label for="srvUrl">عنوان سيرفر التفريغ</label><input id="srvUrl" type="url" dir="ltr" placeholder="https://.../v1/audio/transcriptions">
+ <details><summary>أسماء النماذج</summary>
+  <label for="mGeminiStt">Gemini للتفريغ</label><input id="mGeminiStt" dir="ltr">
+  <label for="mWhisper">OpenAI للتفريغ</label><input id="mWhisper" dir="ltr">
+  <label for="mClaude">Claude للمعالجة</label><input id="mClaude" dir="ltr">
+  <label for="mGpt">ChatGPT للمعالجة</label><input id="mGpt" dir="ltr">
+  <label for="mGemini">Gemini للمعالجة</label><input id="mGemini" dir="ltr">
+ </details>
+ <label for="every">مدة المقطع</label>
+ <select id="every"><option value="10">10 ثوانٍ</option><option value="20">20 ثانية</option><option value="30">30 ثانية</option></select>
+ <label for="tash">درجة التشكيل</label>
+ <select id="tash"><option value="full">تشكيل كامل</option><option value="light">تشكيل ما يُشكل فقط</option><option value="none">بلا تشكيل</option></select>
+ <p>المفاتيح تُحفظ في هذا المتصفح وحده، وتُرسل مباشرة إلى الشركة صاحبة النموذج.</p>
+ <h3 style="font-size:22px;margin-top:14px">النسخ الاحتياطي</h3>
+ <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button id="expBtn" type="button">تصدير كل التفريغات</button><label class="fileBtn" style="margin:0"><input id="impFile" type="file" accept=".json" hidden><span>استيراد نسخة</span></label></div>
+ <div style="text-align:end;margin-top:12px"><button id="dlgClose" type="button">حفظ</button></div>
+</dialog>
+<div id="toast" role="status"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

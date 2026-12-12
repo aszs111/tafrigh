@@ -1,0 +1,304 @@
+/* تفريغ — النسخة المستقلة: تسجيل وتفريغ بمحرك يختاره المستخدم، ومعالجة بـ Claude أو ChatGPT أو Gemini */
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),3800)};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+
+/* ---------- الإعدادات ---------- */
+const DEF={engine:'gemini',ai:'claude',every:10,tash:'full',kGemini:'',kOpenai:'',kClaude:'',srvUrl:'',
+  mGeminiStt:'gemini-2.5-flash',mWhisper:'whisper-1',mClaude:'claude-sonnet-5-5',mGpt:'gpt-4o',mGemini:'gemini-2.5-flash'};
+let cfg={...DEF};try{Object.assign(cfg,JSON.parse(localStorage.getItem('tafrigh-cfg'))||{})}catch(e){}
+const saveCfg=()=>{try{localStorage.setItem('tafrigh-cfg',JSON.stringify(cfg))}catch(e){}};
+const FIELDS=['engine','ai','every','tash','kGemini','kOpenai','kClaude','srvUrl','mGeminiStt','mWhisper','mClaude','mGpt','mGemini'];
+
+/* ---------- التخزين (IndexedDB مع احتياط localStorage) ---------- */
+let idb=null;
+function openDB(){return new Promise(res=>{try{const r=indexedDB.open('tafrigh',1);r.onupgradeneeded=()=>r.result.createObjectStore('s',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}})}
+function tx(mode){return idb.transaction('s',mode).objectStore('s')}
+async function loadAll(){
+  if(idb)return new Promise(res=>{const q=tx('readonly').getAll();q.onsuccess=()=>res(q.result||[]);q.onerror=()=>res([])});
+  try{return JSON.parse(localStorage.getItem('tafrigh-sessions'))||[]}catch(e){return[]}
+}
+function saveOne(s){s.updated=Date.now();
+  if(idb){try{tx('readwrite').put(JSON.parse(JSON.stringify(s)))}catch(e){}}
+  else{try{localStorage.setItem('tafrigh-sessions',JSON.stringify(S))}catch(e){toast('امتلأت ذاكرة المتصفح؛ صدّر نسخة احتياطية')}}
+}
+function delOne(id){if(idb){try{tx('readwrite').delete(id)}catch(e){}}else{try{localStorage.setItem('tafrigh-sessions',JSON.stringify(S))}catch(e){}}}
+let saveT=null;function queueSave(){clearTimeout(saveT);saveT=setTimeout(()=>cur&&saveOne(cur),800)}
+
+let S=[],cur=null;
+
+/* ---------- العرض ---------- */
+function blank(){return{id:uid(),title:'',kind:'محاضرة',speaker:'',date:today(),raw:'',blocks:[],topics:[],keywords:[],summary:'',refs:[],rels:[],created:Date.now(),updated:Date.now()}}
+function newSession(){const s=blank();S.unshift(s);open(s.id);saveOne(s)}
+function open(id){cur=S.find(x=>x.id===id)||null;renderAll()}
+function renderList(){
+  const q=$('search').value.trim();
+  const arr=S.filter(s=>!q||(s.title+' '+s.topics.join(' ')+' '+s.speaker).includes(q));
+  $('list').innerHTML=arr.length?arr.map(s=>`<li><button type="button" data-id="${esc(s.id)}" class="${cur&&cur.id===s.id?'cur':''}">${esc(s.title||'تفريغ بلا عنوان')}<small>${esc(s.kind)} · ${esc(s.speaker||'—')} · ${esc(s.date)}</small></button></li>`).join(''):'<li class="empty" style="padding:10px">لا تفريغات بعد</li>';
+}
+function renderOut(){
+  const o=$('out');
+  if(!cur||!cur.blocks.length){o.innerHTML='<div class="empty">اضغط «ابدأ التسجيل» أو ارفع ملفًا صوتيًا أو الصق نصًا؛ يظهر هنا كلام المتكلم بحروفه مشكولًا مرقّمًا، وكل تعليق في الحاشية.</div>';return}
+  const notes=[];
+  const sups=b=>(b.n||[]).map(n=>{notes.push(n);const i=notes.length;return`<sup><a href="#fn${i}" id="fr${i}">(${i})</a></sup>`}).join('');
+  const body=cur.blocks.map(b=>b.t==='h'?`<h3>${esc(b.x)}</h3>`:b.t==='q'?`<blockquote class="q">${esc(b.x)}${sups(b)}</blockquote>`:b.t==='pend'?`<p class="pend">${esc(b.x)}</p>`:`<p>${esc(b.x)}${sups(b)}</p>`).join('');
+  const ham=notes.length?`<div class="hamish"><ol>${notes.map((n,i)=>`<li id="fn${i+1}"><span class="k">${esc(n.k||'تعليق')}</span>${esc(n.x)} <a href="#fr${i+1}" aria-label="رجوع">↩</a></li>`).join('')}</ol></div>`:'';
+  o.innerHTML=body+ham;
+}
+function allRels(){const m=new Map();S.forEach(s=>(s.rels||[]).forEach(r=>{const k=[s.id,r.id].sort().join('|');if(S.some(x=>x.id===r.id)&&!m.has(k))m.set(k,{a:s.id,b:r.id,why:r.why,w:r.w||2})}));return[...m.values()]}
+function renderSide(){
+  const s=cur;
+  $('summary').textContent=s&&s.summary?s.summary:'بعد «حلّل واربط» تظهر هنا الموضوعات والمراجع والتفريغات المرتبطة.';
+  $('tags').innerHTML=s?s.topics.map(t=>`<li>${esc(t)}</li>`).join(''):'';
+  $('refs').innerHTML=s&&s.refs.length?s.refs.map(r=>{const u=/^https:\/\//.test(r.url||'')?esc(r.url):'';const inner=`<span class="src">${esc(r.src)}</span>${esc(r.book)}<small>${esc(r.snip||'')}</small>`;return`<li>${u?`<a href="${u}" target="_blank" rel="noopener">${inner}</a>`:`<a>${inner}</a>`}</li>`}).join(''):'<li style="color:var(--mute);font-size:17px">لا مراجع بعد</li>';
+  const rels=allRels().filter(r=>s&&(r.a===s.id||r.b===s.id));
+  $('rel').innerHTML=rels.map(r=>{const o=S.find(x=>x.id===(r.a===s.id?r.b:r.a));return o?`<li><button type="button" data-id="${esc(o.id)}">${esc(o.title||'بلا عنوان')}<small>${esc(r.why)}</small></button></li>`:''}).join('');
+  drawGraph();
+}
+function renderMeta(){const s=cur;['title','speaker'].forEach(k=>$(k).value=s?s[k]:'');$('kind').value=s?s.kind:'محاضرة';$('raw').textContent=s?s.raw:''}
+function renderAll(){renderList();renderMeta();renderOut();renderSide()}
+function drawGraph(){
+  const svg=$('graph'),W=svg.clientWidth||300,H=260,n=S.length;
+  if(!n){svg.innerHTML='';return}
+  const cx=W/2,cy=H/2,R=Math.min(W,H)/2-40,pos={};
+  S.forEach((s,i)=>{const a=-Math.PI/2+i*2*Math.PI/n;pos[s.id]=n===1?[cx,cy]:[cx+R*Math.cos(a),cy+R*Math.sin(a)]});
+  const lines=allRels().map(r=>{const[a,b]=[pos[r.a],pos[r.b]];return`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#d98e04" stroke-opacity=".7" stroke-width="${1+(+r.w||1)}"/>`}).join('');
+  const nodes=S.map(s=>{const[x,y]=pos[s.id],c=cur&&cur.id===s.id;return`<g data-id="${esc(s.id)}" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="${c?13:9}" fill="${c?'#d98e04':'#0f3b3a'}" stroke="#fff" stroke-width="2"/><text x="${x}" y="${y+28}" text-anchor="middle" font-size="15" fill="currentColor">${esc((s.title||'بلا عنوان').slice(0,16))}</text></g>`}).join('');
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=lines+nodes;
+}
+new ResizeObserver(drawGraph).observe($('graph'));
+
+/* ---------- أدوات ---------- */
+const b64=blob=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(blob)});
+async function jfetch(url,opt){const r=await fetch(url,opt);const t=await r.text();let j;try{j=JSON.parse(t)}catch(e){j=null}
+  if(!r.ok){const m=(j&&(j.error&&(j.error.message||j.error)||j.message))||t.slice(0,200);throw new Error(r.status+': '+m)}return j}
+function needKey(k,name){if(!cfg[k]){toast('أدخل مفتاح '+name+' من الإعدادات');$('setBtn').click();throw new Error('nokey')}return cfg[k]}
+function parseJSON(t){t=String(t||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/```$/,'');const a=t.indexOf('{'),b=t.lastIndexOf('}');return JSON.parse(a>=0?t.slice(a,b+1):t)}
+
+/* ---------- محركات التفريغ: صوت ← نص ---------- */
+const STT_PROMPT='فرّغ هذا المقطع الصوتي العربي تفريغًا حرفيًا كما نُطق، دون تشكيل ولا تصحيح ولا زيادة ولا حذف ولا تعليق. إن لم يكن فيه كلام فأعد نصًا فارغًا. أعد النص وحده.';
+async function transcribe(blob){
+  const e=cfg.engine;
+  if(e==='gemini'){
+    const key=needKey('kGemini','Gemini');
+    if(!/wav|mpeg|mp3|ogg|aac|flac/.test(blob.type)){try{blob=(await fileToChunks(blob,3600))[0]}catch(err){}}
+    const j=await jfetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.mGeminiStt)}:generateContent?key=${encodeURIComponent(key)}`,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({contents:[{parts:[{text:STT_PROMPT},{inline_data:{mime_type:(blob.type||'audio/webm').split(';')[0],data:await b64(blob)}}]}],generationConfig:{temperature:0}})});
+    return((j.candidates||[])[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim();
+  }
+  const url=e==='server'?cfg.srvUrl:'https://api.openai.com/v1/audio/transcriptions';
+  if(!url){toast('أدخل عنوان السيرفر من الإعدادات');throw new Error('nourl')}
+  const fd=new FormData();const ext=/mp4|m4a/.test(blob.type)?'m4a':/wav/.test(blob.type)?'wav':/ogg/.test(blob.type)?'ogg':'webm';
+  fd.append('file',blob,'chunk.'+ext);fd.append('model',e==='server'?(cfg.mWhisper||'whisper-1'):cfg.mWhisper);fd.append('language','ar');fd.append('response_format','json');
+  const h={};if(e==='whisper')h.Authorization='Bearer '+needKey('kOpenai','OpenAI');else if(cfg.kOpenai&&e==='server'&&/openai\.com/.test(url))h.Authorization='Bearer '+cfg.kOpenai;
+  const j=await jfetch(url,{method:'POST',headers:h,body:fd});
+  return String(j&&j.text||'').trim();
+}
+
+/* ---------- نماذج المعالجة ---------- */
+async function askAI(prompt){
+  const a=cfg.ai;
+  if(a==='claude'){
+    const j=await jfetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':needKey('kClaude','Claude'),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model:cfg.mClaude,max_tokens:8000,messages:[{role:'user',content:prompt}]})});
+    return(j.content||[]).map(c=>c.text||'').join('');
+  }
+  if(a==='chatgpt'){
+    const j=await jfetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+needKey('kOpenai','OpenAI')},
+      body:JSON.stringify({model:cfg.mGpt,response_format:{type:'json_object'},messages:[{role:'user',content:prompt}]})});
+    return j.choices?.[0]?.message?.content||'';
+  }
+  const j=await jfetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.mGemini)}:generateContent?key=${encodeURIComponent(needKey('kGemini','Gemini'))}`,{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json'}})});
+  return((j.candidates||[])[0]?.content?.parts||[]).map(p=>p.text||'').join('');
+}
+const askJSON=async p=>parseJSON(await askAI(p));
+
+/* ---------- المعالجة: الأصل محفوظ، والتعليقات في الحواشي ---------- */
+const norm=s=>String(s).replace(/[ؐ-ًؚ-ٰٟۖ-ۭـ]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/[^ء-يa-zA-Z0-9\s]/g,' ').split(/\s+/).filter(Boolean);
+function faithful(src,out){
+  const a=norm(src),b=norm(out);if(!a.length)return true;
+  if(Math.abs(a.length-b.length)>Math.max(1,a.length*0.04))return false;
+  let same=0;const n=Math.min(a.length,b.length);for(let i=0;i<n;i++)if(a[i]===b[i])same++;
+  return same/a.length>=0.93;
+}
+const tashText=()=>cfg.tash==='full'?'شكّل النص تشكيلًا كاملًا صحيحًا':cfg.tash==='light'?'شكّل ما يُشكل فقط من الكلمات':'لا تشكّل النص';
+let queue=Promise.resolve();
+function processChunk(text,s=cur){
+  if(!s||!text.trim())return;
+  const pb={t:'pend',x:'… جارٍ المعالجة: '+text.slice(0,60)};s.blocks.push(pb);if(cur===s)renderOut();scrollOut();
+  queue=queue.then(async()=>{
+    const prev=s.blocks.filter(b=>b!==pb&&b.t!=='pend').slice(-2).map(b=>b.x).join('\n');
+    const prompt=`أنت مُفرِّغ أمين لكلام المتكلمين في ${s.kind}${s.speaker?' (المتكلم: '+s.speaker+')':''}. يصلك مقطع تفريغ آلي خام.
+القاعدة الأولى: كلام المتكلم هو الأصل، يبقى بحروفه وترتيبه كما قاله، لا تزد فيه كلمة ولا تحذف ولا تبدّل ولا تعِد صياغته، ولا تضع فيه عناوين من عندك.
+المسموح لك في النص فقط: ${tashText()}، وعلامات الترقيم، وتقسيمه فقرات، ووضع الآية بين ﴿ ﴾ والحديث بين « » دون تغيير لفظ المتكلم ولو أخطأ.
+كل ما سوى ذلك يذهب إلى الحواشي (notes) مربوطًا بالفقرة، وأنواعها (k):
+- "سماع": كلمة يُرجَّح أن الآلة أخطأت سماعها، اذكر المسموع والمرجّح.
+- "عزو": اسم السورة ورقم الآية لآية ذكرها، أو بيان أن المتكلم قرأها بلفظ يخالف المصحف واذكر لفظ المصحف.
+- "تخريج": من أخرج الحديث أو الأثر إن كنت متيقنًا، وإلا فاكتب "يُراجع تخريجه".
+- "بيان": شرح لفظ غريب أو مصطلح.
+- "تفريع": مسألة متفرعة أو فائدة يتصل بها الكلام.
+- "مناقشة": ملحوظة علمية أو قول آخر في المسألة.
+لا تكتب حاشية إلا لفائدة حقيقية، والحواشي مختصرة.
+أعد JSON فقط بالشكل: {"paras":[{"type":"p" أو "q" للفقرة التي هي آية أو حديث فقط,"text":"نص المتكلم المشكول","notes":[{"k":"عزو","x":"..."}]}]}
+السياق السابق (لا تعده، إنما هو للاستمرار):
+${prev||'(بداية التفريغ)'}
+المقطع الجديد:
+${text}`;
+    try{
+      const r=await askJSON(prompt);
+      const paras=(r&&r.paras||[]).filter(p=>p&&p.text);
+      let nb;
+      if(paras.length&&faithful(text,paras.map(p=>p.text).join(' ')))nb=paras.map(p=>({t:p.type==='q'?'q':'p',x:String(p.text),n:(p.notes||[]).filter(n=>n&&n.x).map(n=>({k:String(n.k||'تعليق'),x:String(n.x)}))}));
+      else nb=[{t:'p',x:text,n:[{k:'تنبيه',x:'عُرض هذا المقطع كما سُمع دون تشكيل، لأن المعالجة غيّرت شيئًا من ألفاظ المتكلم فرُدَّت.'}]}];
+      s.blocks.splice(s.blocks.indexOf(pb),1,...nb);
+    }catch(e){pb.t='p';pb.x=text;if(e.message!=='nokey')toast('تعذّرت معالجة مقطع فحُفظ خامًا: '+e.message.slice(0,90))}
+    if(cur===s)renderOut();scrollOut();saveOne(s);
+  });
+}
+function scrollOut(){const o=$('out');o.lastElementChild&&o.lastElementChild.scrollIntoView({block:'nearest',behavior:'smooth'})}
+
+/* ---------- التحليل والربط ---------- */
+async function analyze(){
+  const s=cur;if(!s)return;
+  const body=s.blocks.filter(b=>b.t!=='pend').map(b=>b.x).join('\n');
+  if(!body.trim()){toast('لا نص للتحليل بعد');return}
+  $('anBtn').disabled=true;$('anBtn').textContent='يحلّل…';
+  try{
+    const others=S.filter(x=>x.id!==s.id&&x.topics.length).map(x=>({id:x.id,title:x.title,topics:x.topics,summary:x.summary}));
+    const a=await askJSON(`حلّل هذا التفريغ العربي (${s.kind}). أعد JSON فقط بالشكل:
+{"title":"عنوان مناسب","summary":"خلاصة في سطرين","topics":["٣ إلى ٧ موضوعات"],"keywords":["٢ إلى ٤ عبارات بحث عربية قصيرة يحتمل ورودها في كتب التراث، بلا تشكيل"],"books":[{"book":"اسم كتاب تراثي يبحث المسألة","author":"مؤلفه","why":"وجه الصلة"}],"rels":[{"id":"معرّف تفريغ آخر","why":"سبب الترابط في جملة","w":1}]}
+في books اذكر ٣ إلى ٥ كتب معروفة تتيقن وجودها. في rels اذكر فقط التفريغات الأخرى المرتبطة فعلًا موضوعًا أو مسألةً أو دليلًا (w من 1 إلى 3)، وإلا فاجعلها [].
+التفريغات الأخرى: ${JSON.stringify(others).slice(0,12000)}
+نص التفريغ:
+${body.slice(0,20000)}`);
+    if(!s.title&&a.title)s.title=a.title;
+    s.summary=a.summary||'';s.topics=a.topics||[];s.keywords=a.keywords||[];
+    s.rels=(a.rels||[]).filter(r=>S.some(x=>x.id===r.id&&x.id!==s.id));
+    const refs=await turathRefs(s.keywords);
+    (a.books||[]).forEach(b=>refs.push({src:'اقتراح',book:b.book+(b.author?' — '+b.author:''),snip:b.why||'',url:''}));
+    s.refs=refs;
+    renderAll();saveOne(s);toast('تم التحليل والربط');
+  }catch(e){if(e.message!=='nokey')toast('تعذّر التحليل: '+e.message.slice(0,90))}
+  $('anBtn').disabled=false;$('anBtn').textContent='حلّل واربط';
+}
+/* البحث في تراث عبر واجهته العامة إن سمحت؛ وإلا يبقى الاقتراح وحده */
+async function turathRefs(kw){
+  const out=[];if(!kw||!kw.length)return out;
+  try{
+    const j=await jfetch('https://api.turath.io/search?q='+encodeURIComponent(kw[0])+'&ver=3',{});
+    const arr=j.data||j.results||[];
+    arr.slice(0,5).forEach(h=>{let m=h.meta;if(typeof m==='string'){try{m=JSON.parse(m)}catch(e){m={}}}m=m||{};
+      out.push({src:'تراث',book:(m.book_name||'')+(m.author_name?' — '+m.author_name:''),snip:String(h.snip||h.text||'').replace(/<[^>]+>/g,'').slice(0,110),url:h.book_id?`https://app.turath.io/book/${h.book_id}?page=${m.page_id||''}`:''})});
+  }catch(e){}
+  return out;
+}
+
+/* ---------- التسجيل: مقاطع مستقلة كل N ثانية ---------- */
+let stream=null,mr=null,rec=false,secs=0,tick=null,segT=null;
+function pickMime(){for(const m of['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg'])if(window.MediaRecorder&&MediaRecorder.isTypeSupported(m))return m;return''}
+function fmt(n){return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')}
+let sttQ=Promise.resolve(),inflight=0;
+function sendAudio(blob,s){
+  if(!blob||blob.size<2000)return;
+  inflight++;setState();
+  sttQ=sttQ.then(async()=>{
+    try{const t=await transcribe(blob);if(t){s.raw+=(s.raw?' ':'')+t;if(cur===s){$('raw').textContent=s.raw;$('raw').scrollTop=1e9}processChunk(t,s)}}
+    catch(e){if(!/nokey|nourl/.test(e.message))toast('تعذّر تفريغ مقطع: '+e.message.slice(0,90))}
+    inflight--;setState();
+  });
+}
+function setState(){$('rawState').textContent=rec?`يسجّل — يُرسل كل ${cfg.every} ثوانٍ${inflight?' · في الطريق: '+inflight:''}`:(inflight?'يُفرّغ المقاطع الباقية: '+inflight:'متوقف')}
+function startSegment(s){
+  const mime=pickMime();const chunks=[];
+  mr=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
+  mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  mr.onstop=()=>{sendAudio(new Blob(chunks,{type:mr&&mr.mimeType||mime||'audio/webm'}),s);if(rec)startSegment(s)};
+  mr.start();
+}
+async function startRec(){
+  if(!navigator.mediaDevices||!window.MediaRecorder){toast('المتصفح لا يدعم التسجيل');return}
+  if(cfg.engine==='gemini'&&!cfg.kGemini||cfg.engine==='whisper'&&!cfg.kOpenai||cfg.engine==='server'&&!cfg.srvUrl){toast('أكمل إعداد محرك التفريغ أولًا');$('setBtn').click();return}
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}catch(e){toast('لم يُؤذن باستخدام الميكروفون');return}
+  if(!cur)newSession();
+  const s=cur;rec=true;secs=0;
+  $('recBtn').classList.add('on');$('recLbl').textContent='إيقاف';
+  tick=setInterval(()=>{secs++;$('timer').textContent=fmt(secs)},1000);
+  startSegment(s);
+  segT=setInterval(()=>{if(mr&&mr.state==='recording')mr.stop()},cfg.every*1000);
+  setState();
+}
+function stopRec(){
+  rec=false;clearInterval(tick);clearInterval(segT);
+  if(mr&&mr.state==='recording')mr.stop();
+  setTimeout(()=>{stream&&stream.getTracks().forEach(t=>t.stop());stream=null},300);
+  $('recBtn').classList.remove('on');$('recLbl').textContent='ابدأ التسجيل';setState();queueSave();
+}
+
+/* ---------- تفريغ ملف صوتي: يُقطَّع مقاطع WAV مدة كل منها 45 ثانية ---------- */
+function wav(samples,rate){
+  const b=new ArrayBuffer(44+samples.length*2),v=new DataView(b);
+  const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+samples.length*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,samples.length*2,true);
+  for(let i=0;i<samples.length;i++){const x=Math.max(-1,Math.min(1,samples[i]));v.setInt16(44+i*2,x<0?x*0x8000:x*0x7fff,true)}
+  return new Blob([b],{type:'audio/wav'});
+}
+async function fileToChunks(file,segSec=45){
+  const ab=await file.arrayBuffer();
+  const ctx=new (window.AudioContext||window.webkitAudioContext)();
+  const dec=await ctx.decodeAudioData(ab);ctx.close&&ctx.close();
+  const rate=16000,len=Math.ceil(dec.duration*rate);
+  const off=new OfflineAudioContext(1,len,rate);const src=off.createBufferSource();src.buffer=dec;src.connect(off.destination);src.start();
+  const pcm=(await off.startRendering()).getChannelData(0);
+  const seg=segSec*rate,out=[];for(let i=0;i<pcm.length;i+=seg)out.push(wav(pcm.subarray(i,i+seg),rate));
+  return out;
+}
+$('audFile').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  if(rec){toast('أوقف التسجيل أولًا');return}
+  if(!cur)newSession();
+  if(!cur.title){cur.title=f.name.replace(/\.[^.]+$/,'');renderMeta();renderList()}
+  toast('يُجهَّز الملف…');
+  try{const parts=await fileToChunks(f);toast(`قُسّم الملف ${parts.length} مقطعًا؛ يُفرَّغ تباعًا`);parts.forEach(p=>sendAudio(p,cur))}
+  catch(err){toast('تعذّر فتح الملف الصوتي في هذا المتصفح')}
+});
+
+/* ---------- الأحداث ---------- */
+$('recBtn').addEventListener('click',()=>rec?stopRec():startRec());
+$('newBtn').addEventListener('click',()=>{if(rec){toast('أوقف التسجيل أولًا');return}newSession()});
+$('list').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b&&!rec)open(b.dataset.id)});
+$('rel').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b&&!rec)open(b.dataset.id)});
+$('graph').addEventListener('click',e=>{const g=e.target.closest('g[data-id]');if(g&&!rec)open(g.dataset.id)});
+$('search').addEventListener('input',renderList);
+['title','speaker','kind'].forEach(k=>$(k).addEventListener('input',()=>{if(!cur)newSession();cur[k]=$(k).value;renderList();queueSave()}));
+$('manBtn').addEventListener('click',()=>{const t=$('manual').value.trim();if(!t)return;if(!cur)newSession();cur.raw+=(cur.raw?'\n':'')+t;$('raw').textContent=cur.raw;$('manual').value='';
+  let buf='';t.split(/(?<=[.!؟?\n])\s+/).forEach(x=>{buf+=x+' ';if(buf.length>500){processChunk(buf);buf=''}});if(buf.trim())processChunk(buf)});
+$('anBtn').addEventListener('click',analyze);
+$('ntBtn').addEventListener('click',e=>{const on=$('out').classList.toggle('nonotes');e.currentTarget.textContent=on?'الحواشي: مخفية':'الحواشي: ظاهرة';e.currentTarget.setAttribute('aria-pressed',String(!on))});
+$('cpBtn').addEventListener('click',async()=>{if(!cur)return;const notes=[];const withN=!$('out').classList.contains('nonotes');
+  const body=cur.blocks.filter(b=>b.t!=='pend').map(b=>b.t==='h'?'\n'+b.x+'\n':b.x+(withN?(b.n||[]).map(n=>{notes.push(n);return'('+notes.length+')'}).join(''):'')).join('\n');
+  const t=(cur.title?cur.title+'\n\n':'')+body+(notes.length?'\n\n__________\n'+notes.map((n,i)=>'('+(i+1)+') '+(n.k?n.k+': ':'')+n.x).join('\n'):'');
+  try{await navigator.clipboard.writeText(t);toast('نُسخ التفريغ')}catch(e){toast('تعذّر النسخ')}});
+let delArm=0;
+$('dlBtn').addEventListener('click',()=>{if(!cur||rec)return;if(Date.now()-delArm>3000){delArm=Date.now();toast('اضغط «حذف» مرة أخرى للتأكيد');return}
+  const id=cur.id;S=S.filter(x=>x.id!==id);S.forEach(x=>{const n=(x.rels||[]).length;x.rels=(x.rels||[]).filter(r=>r.id!==id);if(x.rels.length!==n)saveOne(x)});delOne(id);cur=S[0]||null;renderAll();toast('حُذف التفريغ')});
+$('setBtn').addEventListener('click',()=>{FIELDS.forEach(f=>{$(f).value=String(cfg[f]??'')});$('dlg').showModal()});
+$('dlgClose').addEventListener('click',()=>{FIELDS.forEach(f=>{cfg[f]=$(f).value.trim()});cfg.every=+cfg.every||10;saveCfg();$('dlg').close();toast('حُفظت الإعدادات')});
+$('expBtn').addEventListener('click',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'tafrigh',v:1,sessions:S},null,1)],{type:'application/json'}));a.download='tafrigh-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)});
+$('impFile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const d=JSON.parse(await f.text());const arr=d.sessions||[];let n=0;arr.forEach(s=>{if(!s||!s.id)return;const i=S.findIndex(x=>x.id===s.id);if(i<0||(s.updated||0)>(S[i].updated||0)){if(i<0)S.push(s);else S[i]=s;saveOne(s);n++}});
+    S.sort((a,b)=>(b.created||0)-(a.created||0));renderAll();toast('استُورد '+n+' تفريغًا')}catch(err){toast('الملف غير صالح')}});
+
+/* ---------- البدء ---------- */
+(async()=>{
+  idb=await openDB();
+  S=(await loadAll()).sort((a,b)=>(b.created||0)-(a.created||0));cur=S[0]||null;renderAll();
+  $('store').textContent=idb?'محفوظ في هذا المتصفح — صدّر نسخة احتياطية من الإعدادات':'محفوظ في هذا المتصفح';
+  $('micNote').textContent='';setState();
+  if(!cfg.kGemini&&!cfg.kOpenai&&!cfg.kClaude)toast('ابدأ بإدخال مفاتيحك من «الإعدادات»');
+})();
+}
