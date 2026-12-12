@@ -187,7 +187,12 @@ ${text}`;
       const paras=(r&&r.paras||[]).filter(p=>p&&p.text);
       let nb;
       if(paras.length&&faithful(text,paras.map(p=>p.text).join(' ')))nb=paras.map(p=>({t:p.type==='q'?'q':'p',x:String(p.text),n:(p.notes||[]).filter(n=>n&&n.x).map(n=>({k:String(n.k||'تعليق'),x:String(n.x)}))}));
-      else nb=[{t:'p',x:text,n:[{k:'تنبيه',x:'عُرض هذا المقطع كما سُمع دون تشكيل، لأن المعالجة غيّرت شيئًا من ألفاظ المتكلم فرُدَّت.'}]}];
+      else{
+        /* محاولة ثانية أبسط: تشكيل وترقيم فقط، بلا حواشٍ */
+        let t2='';try{t2=String(await askAI(`${tashText()}، وضع علامات الترقيم وقسّمه فقرات بسطر فارغ بينها. لا تغيّر أي كلمة ولا تحذف ولا تزد ولا تصحح شيئًا ولو كان خطأ. أعد النص وحده دون مقدمة ودون JSON:\n\n${text}`)).trim().replace(/^```\w*\s*|```$/g,'')}catch(e){}
+        if(t2&&faithful(text,t2))nb=t2.split(/\n\s*\n|\n/).map(x=>x.trim()).filter(Boolean).map(x=>({t:'p',x,n:[]}));
+        else nb=[{t:'p',x:text,n:[{k:'تنبيه',x:'عُرض هذا المقطع كما سُمع دون تشكيل، لأن المعالجة غيّرت شيئًا من ألفاظ المتكلم فرُدَّت.'}]}];
+      }
       s.blocks.splice(s.blocks.indexOf(pb),1,...nb);
     }catch(e){pb.t='p';pb.x=text;logErr('المعالجة (حُفظ النص خامًا)',e.message)}
     if(cur===s)renderOut();scrollOut();saveOne(s);
@@ -372,9 +377,24 @@ $('graph').addEventListener('click',e=>{const g=e.target.closest('g[data-id]');i
 $('search').addEventListener('input',renderList);
 ['title','speaker','kind'].forEach(k=>$(k).addEventListener('input',()=>{if(!cur)newSession();cur[k]=$(k).value;renderList();queueSave()}));
 /* تنظيف نص منسوخ من «النص» في يوتيوب: حذف أسطر التوقيت ووصف المدة وعلامات [موسيقى] */
-function cleanTranscript(t){return t.split(/\n+/).map(l=>l.trim()).filter(l=>l&&!/^\d{1,2}(:\d{2}){1,2}$/.test(l)&&!/^[\d٠-٩]+\s*(ثانية|ثوان|ثوانٍ|دقيقة|دقائق|ساعة|ساعات|seconds?|minutes?|hours?)(\s*(و|،|,)?\s*[\d٠-٩]+\s*(ثانية|ثوان|ثوانٍ|دقيقة|دقائق|seconds?|minutes?))*$/i.test(l)).map(l=>l.replace(/^\d{1,2}(:\d{2}){1,2}\s*/,'').replace(/\[(موسيقى|تصفيق|Music|Applause)\]/gi,'').trim()).filter(Boolean).join(' ')}
+function cleanTranscript(t){
+  const D='(?:\\d+\\s*(?:ساعة|ساعات)|ساعتان|ساعة)',M='(?:\\d+\\s*(?:دقيقة|دقائق)|دقيقتان|دقيقة)',S='(?:\\d+\\s*(?:ثانية|ثوانٍ|ثوان)|ثانيتان|ثانية)';
+  const lab=new RegExp(`(?:${D}\\s*(?:و\\s*)?)?(?:${M}\\s*(?:و\\s*)?)?${S}|(?:${D}\\s*(?:و\\s*)?)?${M}(?=\\s*(?:و\\s*)?${S})`,'g');
+  const yt=(t.match(/\d+\s*(?:ثانية|ثوان)/g)||[]).length>=3;
+  t=t.replace(/\[(?:موسيقى|تصفيق|ضحك|Music|Applause|Laughter)\]/gi,' ');
+  t=t.split(/\n+/).map(l=>l.trim()).filter(l=>l&&!/^\d{1,2}(:\d{2}){1,2}$/.test(l)).map(l=>l.replace(/^\d{1,2}(:\d{2}){1,2}\s*/,'')).join(yt?' ':'\n');
+  if(yt)t=t.replace(lab,' ').replace(/\b(?:Yeah|Uh|Um|Oh)\.?/gi,' ');
+  return t.replace(/[ \t]+/g,' ').replace(/ *\n */g,'\n').trim();
+}
+/* تقطيع النص الملصوق: نحو 90 كلمة في المقطع، ويُفضَّل القطع عند نهاية جملة */
+function splitWords(t,n=90){const w=t.split(/\s+/).filter(Boolean),out=[];let cur=[];w.forEach(x=>{cur.push(x);if(cur.length>=n&&/[.!؟?،:]$/.test(x)||cur.length>=n+30){out.push(cur.join(' '));cur=[]}});if(cur.length)out.push(cur.join(' '));return out}
 $('manBtn').addEventListener('click',()=>{const t=cleanTranscript($('manual').value.trim());if(!t)return;if(!cur)newSession();cur.raw+=(cur.raw?'\n':'')+t;$('raw').textContent=cur.raw;$('manual').value='';
-  let buf='';t.split(/(?<=[.!؟?\n])\s+/).forEach(x=>{buf+=x+' ';if(buf.length>500){processChunk(buf);buf=''}});if(buf.trim())processChunk(buf)});
+  splitWords(t).forEach(x=>processChunk(x))});
+/* إعادة معالجة التفريغ كله من نصه الخام */
+let reArm=0;
+$('reBtn').addEventListener('click',()=>{if(!cur||rec)return;const raw=cleanTranscript(cur.raw||'');if(!raw){toast('لا نص خام لهذا التفريغ');return}
+  if(Date.now()-reArm>3000){reArm=Date.now();toast('اضغط «أعد المعالجة» مرة أخرى للتأكيد؛ ستُستبدل المعالجة الحالية');return}
+  cur.raw=raw;$('raw').textContent=raw;cur.blocks=[];renderOut();splitWords(raw).forEach(x=>processChunk(x));saveOne(cur)});
 $('anBtn').addEventListener('click',analyze);
 $('ntBtn').addEventListener('click',e=>{const on=$('out').classList.toggle('nonotes');e.currentTarget.textContent=on?'الحواشي: مخفية':'الحواشي: ظاهرة';e.currentTarget.setAttribute('aria-pressed',String(!on))});
 $('cpBtn').addEventListener('click',async()=>{if(!cur)return;const notes=[];const withN=!$('out').classList.contains('nonotes');
