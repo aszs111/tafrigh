@@ -13,6 +13,7 @@ let cfg={...DEF};try{Object.assign(cfg,JSON.parse(localStorage.getItem('tafrigh-
 /* ترقية أسماء النماذج القديمة المحفوظة */
 ['mGeminiStt','mGemini'].forEach(k=>{if(/^gemini-2\.5/.test(cfg[k]||''))cfg[k]=DEF[k]});
 const saveCfg=()=>{try{localStorage.setItem('tafrigh-cfg',JSON.stringify(cfg))}catch(e){}};
+saveCfg();
 const FIELDS=['engine','ai','every','tash','kGemini','kOpenai','kClaude','srvUrl','mGeminiStt','mWhisper','mClaude','mGpt','mGemini'];
 
 /* ---------- التخزين (IndexedDB مع احتياط localStorage) ---------- */
@@ -75,8 +76,27 @@ new ResizeObserver(drawGraph).observe($('graph'));
 
 /* ---------- أدوات ---------- */
 const b64=blob=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(blob)});
-async function jfetch(url,opt){const r=await fetch(url,opt);const t=await r.text();let j;try{j=JSON.parse(t)}catch(e){j=null}
-  if(!r.ok){const m=(j&&(j.error&&(j.error.message||j.error)||j.message))||t.slice(0,200);throw new Error(r.status+': '+m)}return j}
+/* طلب مع إعادة المحاولة عند ازدحام الخدمة أو تجاوز الحد (429/500/503) */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function jfetch(url,opt,tries=4){
+  for(let i=0;;i++){
+    let r,t,j=null;
+    try{r=await fetch(url,opt);t=await r.text();try{j=JSON.parse(t)}catch(e){}}
+    catch(e){if(i<tries){await sleep(2000*(i+1));continue}throw new Error('تعذّر الاتصال بالخدمة')}
+    if(r.ok)return j;
+    const m=(j&&(j.error&&(j.error.message||j.error)||j.message))||String(t).slice(0,200);
+    if([429,500,502,503].includes(r.status)&&i<tries){
+      let wait=0;try{const d=(j.error.details||[]).find(x=>x.retryDelay);if(d)wait=parseFloat(d.retryDelay)*1000}catch(e){}
+      wait=Math.max(wait,4000*2**i);setState&&setState('انتظار '+Math.round(wait/1000)+' ث بسبب حدّ الخدمة…');
+      await sleep(Math.min(wait,60000));continue;
+    }
+    throw new Error(r.status+': '+(typeof m==='string'?m:JSON.stringify(m)));
+  }
+}
+/* سجل الأخطاء: يبقى ظاهرًا حتى تراه */
+const errs=[];
+function logErr(where,msg){const d=new Date();errs.unshift(String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+' — '+where+': '+msg);
+  $('errBox').classList.remove('hide');$('errN').textContent=errs.length;$('errList').innerHTML=errs.slice(0,30).map(e=>'<li>'+esc(e)+'</li>').join('');toast(where+': '+msg.slice(0,80))}
 function needKey(k,name){if(!cfg[k]){toast('أدخل مفتاح '+name+' من الإعدادات');$('setBtn').click();throw new Error('nokey')}return cfg[k]}
 function parseJSON(t){t=String(t||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/```$/,'');const a=t.indexOf('{'),b=t.lastIndexOf('}');return JSON.parse(a>=0?t.slice(a,b+1):t)}
 
@@ -157,7 +177,7 @@ ${text}`;
       if(paras.length&&faithful(text,paras.map(p=>p.text).join(' ')))nb=paras.map(p=>({t:p.type==='q'?'q':'p',x:String(p.text),n:(p.notes||[]).filter(n=>n&&n.x).map(n=>({k:String(n.k||'تعليق'),x:String(n.x)}))}));
       else nb=[{t:'p',x:text,n:[{k:'تنبيه',x:'عُرض هذا المقطع كما سُمع دون تشكيل، لأن المعالجة غيّرت شيئًا من ألفاظ المتكلم فرُدَّت.'}]}];
       s.blocks.splice(s.blocks.indexOf(pb),1,...nb);
-    }catch(e){pb.t='p';pb.x=text;if(e.message!=='nokey')toast('تعذّرت معالجة مقطع فحُفظ خامًا: '+e.message.slice(0,90))}
+    }catch(e){pb.t='p';pb.x=text;if(e.message!=='nokey')logErr('المعالجة (حُفظ النص خامًا)',e.message)}
     if(cur===s)renderOut();scrollOut();saveOne(s);
   });
 }
@@ -184,7 +204,7 @@ ${body.slice(0,20000)}`);
     (a.books||[]).forEach(b=>refs.push({src:'اقتراح',book:b.book+(b.author?' — '+b.author:''),snip:b.why||'',url:''}));
     s.refs=refs;
     renderAll();saveOne(s);toast('تم التحليل والربط');
-  }catch(e){if(e.message!=='nokey')toast('تعذّر التحليل: '+e.message.slice(0,90))}
+  }catch(e){if(e.message!=='nokey')logErr('التحليل',e.message)}
   $('anBtn').disabled=false;$('anBtn').textContent='حلّل واربط';
 }
 /* البحث في تراث عبر واجهته العامة إن سمحت؛ وإلا يبقى الاقتراح وحده */
@@ -203,17 +223,23 @@ async function turathRefs(kw){
 let stream=null,mr=null,rec=false,secs=0,tick=null,segT=null;
 function pickMime(){for(const m of['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg'])if(window.MediaRecorder&&MediaRecorder.isTypeSupported(m))return m;return''}
 function fmt(n){return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')}
-let sttQ=Promise.resolve(),inflight=0;
+let sttQ=Promise.resolve(),inflight=0,failed=[],note='';
+/* تُجمع نصوص المقاطع وتُرسل للمعالجة دفعةً (نحو 30 ثانية من الكلام) لتقليل عدد الطلبات */
+let ptxt='',pT=null;
+function queueText(t,s){ptxt+=(ptxt?' ':'')+t;clearTimeout(pT);if(ptxt.length>=350)flushText(s);else pT=setTimeout(()=>flushText(s),rec?30000:1500)}
+function flushText(s){clearTimeout(pT);const t=ptxt.trim();ptxt='';if(t)processChunk(t,s)}
 function sendAudio(blob,s){
   if(!blob||blob.size<2000)return;
   inflight++;setState();
   sttQ=sttQ.then(async()=>{
-    try{const t=await transcribe(blob);if(t){s.raw+=(s.raw?' ':'')+t;if(cur===s){$('raw').textContent=s.raw;$('raw').scrollTop=1e9}processChunk(t,s)}}
-    catch(e){if(!/nokey|nourl/.test(e.message))toast('تعذّر تفريغ مقطع: '+e.message.slice(0,90))}
-    inflight--;setState();
+    try{const t=await transcribe(blob);if(t){s.raw+=(s.raw?' ':'')+t;if(cur===s){$('raw').textContent=s.raw;$('raw').scrollTop=1e9}queueText(t,s)}}
+    catch(e){if(!/nokey|nourl/.test(e.message)){failed.push({blob,s});logErr('التفريغ',e.message)}}
+    inflight--;setState();updRetry();
+    if(!rec&&!inflight)flushText(s);
   });
 }
-function setState(){$('rawState').textContent=rec?`يسجّل — يُرسل كل ${cfg.every} ثوانٍ${inflight?' · في الطريق: '+inflight:''}`:(inflight?'يُفرّغ المقاطع الباقية: '+inflight:'متوقف')}
+function updRetry(){$('retryBtn').classList.toggle('hide',!failed.length);$('retryBtn').textContent='أعد تفريغ المقاطع الفاشلة ('+failed.length+')'}
+function setState(msg){note=typeof msg==='string'?msg:'';$('rawState').textContent=note||(rec?`يسجّل — يُرسل كل ${cfg.every} ثوانٍ${inflight?' · في الطريق: '+inflight:''}`:(inflight?'يُفرّغ المقاطع الباقية: '+inflight:'متوقف'))}
 function startSegment(s){
   const mime=pickMime();const chunks=[];
   mr=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
@@ -239,6 +265,7 @@ function stopRec(){
   setTimeout(()=>{stream&&stream.getTracks().forEach(t=>t.stop());stream=null},300);
   $('recBtn').classList.remove('on');$('recLbl').textContent='ابدأ التسجيل';setState();queueSave();
 }
+$('retryBtn').addEventListener('click',()=>{const f=failed;failed=[];updRetry();f.forEach(x=>sendAudio(x.blob,x.s))});
 
 /* ---------- تفريغ ملف صوتي: يُقطَّع مقاطع WAV مدة كل منها 45 ثانية ---------- */
 function wav(samples,rate){
