@@ -351,7 +351,7 @@ async function ytPart1(url,a,b,M){
   const prompt=`فرّغ الكلام المنطوق في ${clip?`هذا الجزء من المقطع (من ${fmtT(a)} إلى ${isFinite(b)?fmtT(b):'النهاية'})`:'هذا المقطع كاملًا'} تفريغًا حرفيًا كما نُطق، دون تشكيل ولا تصحيح ولا زيادة ولا حذف ولا تعليق ولا وصف للمشاهد، ولا تكرر كلامًا لم يكرره المتكلم.
 - اكتب في أول سطر مدة المقطع كله بهذه الصيغة: [[المدة 00:00:00]]
 - وضع قبل كل دقيقتين تقريبًا من الكلام علامة الوقت الذي وصلت إليه في المقطع بهذه الصيغة: [[00:00:00]]
-- إن كان هذا الجزء بعد نهاية المقطع فأعد [[انتهى]] وحدها.`;
+- إن انتهى المقطع داخل هذا الجزء فاكتب [[انتهى]] في آخر الرد، وإن كان الجزء كله بعد نهاية المقطع فأعد [[انتهى]] وحدها.`;
   try{
     const v={type:'video',uri:url};if(clip)v.processing={type:'static',start_offset:Math.round(a),...(isFinite(b)?{end_offset:Math.round(b)}:{})};
     const j=await jfetch('https://generativelanguage.googleapis.com/v1beta/interactions',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
@@ -406,21 +406,26 @@ $('ytBtn').addEventListener('click',async()=>{
   const from=resume||Math.max(0,fromIn*60),to=toIn*60||Infinity;
   s.yt={id,done:from,dur:(s.yt&&s.yt.id===id&&s.yt.dur)||0};saveOne(s);
   ytBusy=true;ytStop=false;$('ytBtn').textContent='■ إيقاف';
-  let finished=false,pos=from,dur=s.yt.dur||0,stuck=0;
+  let finished=false,pos=from,dur=s.yt.dur||0,stuck=0,win=600,resumed=false;
   while(!ytStop&&pos<to){
-    const end=Math.min(to,dur?dur:Infinity,pos+1800);/* حتى نصف ساعة في الطلب الواحد */
+    const end=Math.min(to,dur?dur:Infinity,pos+win);/* عشر دقائق في الطلب، وتصغر إن جاء التفريغ ناقصًا */
     const msg=`يُفرَّغ من ${fmtT(pos)}${dur?' — المدة '+fmtT(dur):''}`;setState(msg);ytProgress(pos,from,dur?Math.min(to,dur):to,msg+'…');
     let r;try{r=ytParse(await ytPart(url,pos,end))}catch(e){logErr('يوتيوب (من '+fmtT(pos)+')',e.message);break}
     if(r.dur&&!dur){dur=r.dur;s.yt.dur=dur}
-    if(r.text&&repeated(s.raw||'',r.text)){logErr('يوتيوب','توقّف التفريغ عند '+fmtT(pos)+' لأن Gemini أعاد كلامًا سبق تفريغه؛ ما قبل هذا الموضع سليم');finished='repeat';break}
+    /* فحص الاكتمال: الكلام العربي نحو 100 كلمة في الدقيقة؛ فإن جاء أقل من ثلثها بكثير فالأرجح أن النموذج اختصر أو توقف */
+    {const effE=dur?Math.min(end,dur):end,L=effE-pos,w=norm(r.text).length;
+     if(!r.end&&!resumed&&isFinite(L)&&L>=120&&w<L/60*30&&win>150){win=Math.max(150,Math.round(win/2));setState('جاء التفريغ ناقصًا؛ يُعاد بجزء أصغر ('+fmtT(win)+')…');continue}}
+    if(r.text&&repeated(s.raw||'',r.text)){if(resumed){finished=true;break}/* أُعيد الطلب من آخر علامة فجاء الكلام نفسه: بلغنا النهاية */logErr('يوتيوب','توقّف التفريغ عند '+fmtT(pos)+' لأن Gemini أعاد كلامًا سبق تفريغه؛ ما قبل هذا الموضع سليم');finished='repeat';break}
     if(r.text){s.raw+=(s.raw?' ':'')+r.text;if(cur===s){$('raw').textContent=s.raw;$('raw').scrollTop=1e9}queueText(r.text,s)}
     let next=isFinite(end)?end:(r.last||0);
     const effEnd=dur?Math.min(end,dur):end;
-    if(r.last&&r.last>pos&&isFinite(effEnd)&&r.last<effEnd-180)next=r.last;/* الرد انقطع قبل نهاية الجزء بوضوح: نكمل من آخر وقت بلغه */
+    resumed=false;
+    if(r.end&&r.text){finished=true;break}
+    if(r.last&&r.last>pos&&isFinite(effEnd)&&r.last<effEnd-180){next=r.last;resumed=true}/* الرد انقطع قبل نهاية الجزء بوضوح: نكمل من آخر وقت بلغه */
     else if(dur&&!isFinite(next))next=dur;
     if(r.end&&!r.text){finished=true;break}
     if(!isFinite(end)&&!r.last){finished=true;break}/* المقطع كله في طلب واحد بلا علامات */
-    if(next<=pos){if(++stuck>=2){finished=true;break}next=pos+1800}
+    if(next<=pos){if(++stuck>=2){finished=true;break}next=pos+win}
     pos=next;s.yt.done=pos;saveOne(s);
     if(dur&&pos>=dur-5){finished=true;break}
   }
