@@ -44,6 +44,8 @@ header{background:var(--main);color:#fff;padding:18px 16px 22px}
  <div class="rec">
   <button id="newBtn" class="hb" type="button" style="background:var(--acc);color:#1b1200;border:0;font-weight:700">+ تفريغ جديد</button>
   <button id="setBtn" class="hb" type="button">الإعدادات</button>
+  <button id="instBtn" class="hb hide" type="button">⬇ ثبّت التطبيق</button>
+  <button id="helpBtn" class="hb" type="button" aria-label="شرح التطبيق">؟</button>
  </div>
 </div></header>
 
@@ -263,6 +265,32 @@ dialog p{color:var(--mute);font-size:17px;line-height:1.5;margin:4px 0}
  </div>
  <div style="text-align:end;margin-top:12px"><button id="newClose" type="button">إلغاء</button></div>
 </dialog>
+<dialog id="tour" style="max-width:520px">
+ <div id="tourSlides">
+  <section data-i="0"><div style="text-align:center"><img src="icon-192.png" alt="" style="width:88px;border-radius:20px"></div>
+   <h2 style="font-size:32px;text-align:center;margin:10px 0 6px">أهلًا بك في «تفريغ»</h2>
+   <p class="tp">يحوّل المحاضرات والخطب والدروس واللقاءات إلى نص مكتوب مشكول منسّق، ويحفظ كلام المتكلم بحروفه، ويضع التعليقات في الحواشي.</p></section>
+  <section data-i="1"><h2 class="th">١. ابدأ من «+ تفريغ جديد»</h2>
+   <ul class="tl"><li><b>تسجيل:</b> من الميكروفون مباشرة، ويُفرَّغ كل بضع ثوانٍ.</li><li><b>من ملف:</b> PDF أو صوت أو فيديو أو وورد أو نص أو صورة.</li><li><b>لصق:</b> نص منسوخ من أي مكان، حتى نص يوتيوب بأوقاته.</li><li><b>يوتيوب:</b> برابط المقطع، أو «مشاركة» ← «تفريغ» من تطبيق يوتيوب.</li></ul></section>
+  <section data-i="2"><h2 class="th">٢. النص الأصل والحواشي</h2>
+   <ul class="tl"><li>كلام المتكلم يبقى <b>بحروفه</b>، ويُضاف له التشكيل والترقيم فقط.</li><li>العزو والتخريج والتصحيحات المحتملة والتعليقات تأتي في <b>الحواشي</b> المرقّمة.</li><li><b>ا+ / ا−</b> لتكبير الخط وتصغيره، والنص مضبوط بالكشيدة.</li></ul></section>
+  <section data-i="3"><h2 class="th">٣. ما بعد التفريغ</h2>
+   <ul class="tl"><li><b>لخّص:</b> الفكرة والمسائل والأدلة والخلاصة.</li><li><b>إلى الفصحى:</b> نسخة فصيحة من الكلام العامي، والأصل باقٍ.</li><li><b>حلّل واربط:</b> الموضوعات والمراجع وربط التفريغات ببعضها.</li><li><b>PDF:</b> بالحواشي أو بدونها، والملخص والفصحى كلٌّ وحده.</li></ul></section>
+  <section data-i="4"><h2 class="th">٤. المفاتيح</h2>
+   <ul class="tl"><li>افتح <b>«الإعدادات»</b> وأدخل مفتاح <b>Gemini</b> على الأقل؛ يكفي وحده للتفريغ والمعالجة.</li><li>ومفتاح <b>Claude</b> اختياري لمعالجة أدق.</li><li>المفاتيح تُحفظ في جهازك وحده.</li></ul>
+   <button id="tourKeys" type="button" style="width:100%;margin-top:6px">افتح الإعدادات الآن</button></section>
+  <section data-i="5"><h2 class="th">٥. ثبّته على جهازك</h2>
+   <p class="tp">ثبّت «تفريغ» ليظهر بين تطبيقاتك، ويفتح في نافذة كاملة، ويظهر في قائمة «مشاركة» في يوتيوب.</p>
+   <button id="tourInst" type="button" class="hide" style="width:100%;background:var(--acc);color:#1b1200;border:0;font-weight:700;font-size:21px;min-height:52px">⬇ ثبّت التطبيق</button>
+   <p id="tourInstHow" class="tp" style="font-size:17px"></p></section>
+ </div>
+ <div id="tourDots" style="text-align:center;letter-spacing:6px;color:var(--mute);margin-top:12px"></div>
+ <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;flex-wrap:nowrap">
+  <button id="tourSkip" type="button">تخطَّ</button>
+  <span style="display:flex;gap:8px"><button id="tourPrev" type="button">السابق</button><button id="tourNext" type="button" style="background:var(--main);color:#fff;border:0;min-width:96px">التالي</button></span>
+ </div>
+</dialog>
+<style>#tour .tp{font-size:19px;line-height:1.8;color:var(--ink)}#tour .th{font-size:26px;margin:0 0 8px;color:var(--main)}#tour .tl{font-size:19px;line-height:1.8;padding-inline-start:20px;margin:0}#tour section{display:none;min-height:230px}#tour section.on{display:block}</style>
 <div id="toast" role="status"></div>
 <style>
 #printArea{display:none}
@@ -290,6 +318,6 @@ dialog p{color:var(--mute);font-size:17px;line-height:1.5;margin:4px 0}
 #fbar button{background:#fff;color:#e8251a;border:0;border-radius:999px;font-weight:700}#fTimer{font-variant-numeric:tabular-nums;font-size:22px}</style>
 <div id="fbar" class="hide" role="status"><span>● يسجّل</span><span id="fTimer">00:00</span><button id="fStop" type="button">إيقاف</button></div>
 
-<script src="app.js?v=list2"></script>
+<script src="app.js?v=tour1"></script>
 </body>
 </html>

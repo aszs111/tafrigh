@@ -706,7 +706,7 @@ $('fileGo').addEventListener('click',async()=>{
 });
 
 /* ---------- قابلية التثبيت ---------- */
-const APPV='2026-12-12.11';
+const APPV='2026-12-12.12';
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
   /* إذا وصل إصدار جديد من عامل الخدمة تُعاد الصفحة مرة واحدة لتظهر النسخة الجديدة */
@@ -717,12 +717,43 @@ $('updBtn').addEventListener('click',async()=>{try{if('serviceWorker' in navigat
   location.replace(location.pathname+'?u='+Date.now())});
 $('appVer').textContent='الإصدار '+APPV;
 
+
+/* ---------- التثبيت والجولة التعريفية عند أول فتح ---------- */
+let instEvt=null;
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const isIOS=/iPhone|iPad|iPod/i.test(navigator.userAgent);
+function instHow(){
+  if(standalone())return'التطبيق مثبّت عندك بالفعل ✓';
+  if(instEvt)return'';
+  if(isIOS)return'في Safari: اضغط زر «مشاركة» ⬆ أسفل الشاشة، ثم «إضافة إلى الشاشة الرئيسية».';
+  return'في Chrome: افتح قائمة ⋮ ثم «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية». وإن كانت الصفحة مفتوحة داخل تطبيق آخر فافتحها في Chrome أولًا.';
+}
+function updInst(){const can=!!instEvt&&!standalone();$('instBtn').classList.toggle('hide',!can);$('tourInst').classList.toggle('hide',!can);$('tourInstHow').textContent=instHow()}
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEvt=e;updInst()});
+addEventListener('appinstalled',()=>{instEvt=null;updInst();toast('ثُبّت التطبيق ✓')});
+async function doInstall(){if(!instEvt){$('tourInstHow').textContent=instHow();return}instEvt.prompt();try{await instEvt.userChoice}catch(e){}instEvt=null;updInst()}
+$('instBtn').addEventListener('click',doInstall);$('tourInst').addEventListener('click',doInstall);
+let tourI=0;const tourN=()=>document.querySelectorAll('#tourSlides section').length;
+function tourShow(i){tourI=Math.max(0,Math.min(tourN()-1,i));document.querySelectorAll('#tourSlides section').forEach((x,k)=>x.classList.toggle('on',k===tourI));
+  $('tourPrev').style.visibility=tourI?'visible':'hidden';$('tourNext').textContent=tourI===tourN()-1?'ابدأ':'التالي';
+  $('tourDots').textContent=Array.from({length:tourN()},(_,k)=>k===tourI?'●':'○').join('');updInst()}
+function tourOpen(i=0){tourShow(i);$('tour').showModal()}
+function tourDone(){try{localStorage.setItem('tafrigh-tour','1')}catch(e){}$('tour').close()}
+$('tourNext').addEventListener('click',()=>{if(tourI===tourN()-1)tourDone();else tourShow(tourI+1)});
+$('tourPrev').addEventListener('click',()=>tourShow(tourI-1));
+$('tourSkip').addEventListener('click',tourDone);
+$('tourKeys').addEventListener('click',()=>{tourDone();$('setBtn').click()});
+$('helpBtn').addEventListener('click',()=>tourOpen(0));
+$('tour').addEventListener('keydown',e=>{if(e.key==='ArrowLeft')tourShow(tourI+1);if(e.key==='ArrowRight')tourShow(tourI-1)});
+
 /* ---------- البدء ---------- */
 (async()=>{
   idb=await openDB();
   S=(await loadAll()).sort((a,b)=>(b.created||0)-(a.created||0));cur=S[0]||null;renderAll();showPane(cur&&cur.src);handleShare();
   $('store').textContent=idb?'محفوظ في هذا المتصفح — صدّر نسخة احتياطية من الإعدادات':'محفوظ في هذا المتصفح';
   $('micNote').textContent='';setState();
-  if(!cfg.kGemini&&!cfg.kOpenai&&!cfg.kClaude)toast('ابدأ بإدخال مفاتيحك من «الإعدادات»');
+  let seen=false;try{seen=!!localStorage.getItem('tafrigh-tour')}catch(e){}
+  if(!seen&&!new URLSearchParams(location.search).get('text'))tourOpen(0);
+  else if(!cfg.kGemini&&!cfg.kOpenai&&!cfg.kClaude)toast('ابدأ بإدخال مفاتيحك من «الإعدادات»');
 })();
 }
