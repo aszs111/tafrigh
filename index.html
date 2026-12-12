@@ -40,11 +40,9 @@ header{background:var(--main);color:#fff;padding:18px 16px 22px}
 #timer{font-variant-numeric:tabular-nums;color:#ffd789;font-size:22px;min-width:60px}
 </style>
 <header><div class="hd">
- <div class="brand"><h1>تفريغ</h1><p>سجّل الدرس، وكل عشر ثوانٍ يُفرَّغ ويُشكَّل ويُنسَّق، ثم يُربط بغيره وبكتب التراث</p></div>
+ <div class="brand"><h1>تفريغ</h1><p>من تسجيل أو PDF أو نص ملصوق أو يوتيوب: يُفرَّغ ويُشكَّل ويُنسَّق، ثم يُلخَّص ويُربط بغيره</p></div>
  <div class="rec">
-  <span id="timer">00:00</span>
-  <button id="recBtn" type="button"><span class="dot"></span><span id="recLbl">ابدأ التسجيل</span></button>
-  <button id="newBtn" class="hb" type="button">تفريغ جديد</button>
+  <button id="newBtn" class="hb" type="button" style="background:var(--acc);color:#1b1200;border:0;font-weight:700">+ تفريغ جديد</button>
   <button id="setBtn" class="hb" type="button">الإعدادات</button>
  </div>
 </div></header>
@@ -91,7 +89,16 @@ header{background:var(--main);color:#fff;padding:18px 16px 22px}
 .empty{color:var(--mute);text-align:center;padding:40px 10px;font-size:20px}
 .tools{display:flex;gap:8px;flex-wrap:wrap}
 .tools button{font-size:18px}
-textarea#manual{width:100%;min-height:90px;border:0;border-top:1px solid var(--line);background:transparent;padding:10px 14px;font-size:19px;resize:vertical}
+.srcTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:8px;border-bottom:1px solid var(--line)}
+.srcTabs button{font-size:17px;padding:6px 2px;white-space:nowrap}.srcTabs button[aria-selected=true]{background:var(--main);color:#fff;border-color:var(--main)}
+.pane{padding:12px 14px;display:none}.pane.on{display:block}
+#recBtn{background:var(--acc);color:#1b1200;border:0;font-weight:700;font-size:22px;padding:8px 22px;border-radius:999px;display:flex;gap:10px;align-items:center}
+#recBtn .dot{width:14px;height:14px;border-radius:50%;background:#1b1200}#recBtn.on{background:#e8251a;color:#fff}#recBtn.on .dot{background:#fff;animation:p 1s infinite}
+#timer{font-variant-numeric:tabular-nums;font-size:24px;color:var(--mute)}
+.newGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.newGrid button{min-height:96px;font-size:22px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:14px;background:var(--main2)}
+.newGrid small{font-size:15px;font-weight:400;color:var(--mute)}
+textarea#manual{width:100%;min-height:140px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:transparent;padding:10px 14px;font-size:19px;resize:vertical}
 </style>
 <main class="wrap">
  <aside class="panel">
@@ -109,16 +116,35 @@ textarea#manual{width:100%;min-height:90px;border:0;border-top:1px solid var(--l
   </div>
   <div class="boxes">
    <div class="box">
-    <div class="bh"><b>النص الخام</b><span id="rawState">ينتظر التسجيل — يُرسل للمعالجة كل 10 ثوانٍ</span></div>
+    <div class="srcTabs" role="tablist">
+     <button type="button" data-s="rec">تسجيل</button><button type="button" data-s="pdf">PDF</button><button type="button" data-s="paste">لصق</button><button type="button" data-s="yt">يوتيوب</button>
+    </div>
+    <div class="pane" data-p="rec">
+     <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      <button id="recBtn" type="button"><span class="dot"></span><span id="recLbl">ابدأ التسجيل</span></button><span id="timer">00:00</span>
+      <button id="tabBtn" type="button" class="hide">سجّل صوت تبويب</button>
+     </div>
+     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;color:var(--mute);font-size:17px">أو <label class="fileBtn"><input id="audFile" type="file" accept="audio/*,video/*" hidden><span>ارفع ملفًا صوتيًا أو مرئيًا</span></label></div>
+    </div>
+    <div class="pane" data-p="pdf">
+     <label class="fileBtn" style="width:100%;justify-content:center"><input id="pdfFile" type="file" accept="application/pdf,.pdf" hidden><span id="pdfName">اختر ملف PDF</span></label>
+     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:17px;margin-top:8px">من الصفحة <input id="pdfFrom" type="number" min="1" inputmode="numeric" placeholder="1" style="width:70px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);min-height:44px;font-size:16px"> إلى <input id="pdfTo" type="number" min="1" inputmode="numeric" placeholder="الأخيرة" style="width:90px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);min-height:44px;font-size:16px">
+      <button id="pdfGo" type="button">فرّغ من PDF</button></div>
+     <p style="margin:6px 0 0;color:var(--mute);font-size:15px">يُقرأ النص كما هو في الملف، ولو كان صورًا ممسوحة، ثم يُشكَّل وتُكتب حواشيه. يحتاج مفتاح Gemini.</p>
+    </div>
+    <div class="pane" data-p="paste">
+     <textarea id="manual" placeholder="الصق النص المنسوخ هنا ثم اضغط «عالج النص»"></textarea>
+     <div style="text-align:end"><button id="manBtn" type="button">عالج النص</button></div>
+    </div>
+    <div class="pane" data-p="yt">
+     <input id="ytUrl" type="url" dir="ltr" placeholder="رابط مقطع يوتيوب" style="width:100%;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-height:44px;font-size:16px">
+     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:17px;margin-top:8px">من الدقيقة <input id="ytFrom" type="number" min="0" inputmode="numeric" placeholder="0" style="width:70px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);min-height:44px;font-size:16px"> إلى <input id="ytTo" type="number" min="0" inputmode="numeric" placeholder="النهاية" style="width:80px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);min-height:44px;font-size:16px">
+      <button id="ytBtn" type="button">فرّغ من يوتيوب</button></div>
+    </div>
+    <div class="bh" style="border-top:1px solid var(--line)"><b>النص الخام</b><span id="rawState">متوقف</span></div>
     <div id="raw"></div>
     <div id="errBox" class="hide" style="padding:6px 14px;border-top:1px solid var(--line)"><button id="retryBtn" type="button" class="hide" style="margin-bottom:6px"></button><details><summary style="color:#c0392b;cursor:pointer">أخطاء (<span id="errN">0</span>) — اضغط لعرضها</summary><ol id="errList" dir="auto" style="font-size:15px;line-height:1.5;padding-inline-start:20px;margin:6px 0;overflow-wrap:anywhere"></ol></details></div>
-    <div class="yt" style="padding:8px 14px;border-top:1px solid var(--line);display:grid;gap:6px">
-     <input id="ytUrl" type="url" dir="ltr" placeholder="رابط مقطع يوتيوب" style="width:100%;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-height:44px;font-size:16px">
-     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:17px">من الدقيقة <input id="ytFrom" type="number" min="0" inputmode="numeric" placeholder="0" style="width:70px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);min-height:40px;font-size:16px"> إلى <input id="ytTo" type="number" min="0" inputmode="numeric" placeholder="النهاية" style="width:80px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);min-height:40px;font-size:16px">
-      <button id="ytBtn" type="button">فرّغ من يوتيوب</button><button id="tabBtn" type="button" class="hide">سجّل صوت تبويب</button></div>
-    </div>
-    <textarea id="manual" placeholder="أو الصق نصًا مفرّغًا هنا ثم اضغط «عالج النص»"></textarea>
-    <div class="bh" style="border:0"><span id="micNote"></span><span class="tools"><label class="fileBtn"><input id="audFile" type="file" accept="audio/*,video/*" hidden><span>فرّغ ملفًا صوتيًا</span></label><button id="manBtn" type="button">عالج النص</button></span></div>
+    <span id="micNote" class="hide"></span>
    </div>
    <div class="box">
     <div class="bh"><b>نص المتكلم (الأصل) وحواشيه</b>
@@ -208,6 +234,16 @@ dialog p{color:var(--mute);font-size:17px;line-height:1.5;margin:4px 0}
  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button id="expBtn" type="button">تصدير كل التفريغات</button><label class="fileBtn" style="margin:0"><input id="impFile" type="file" accept=".json" hidden><span>استيراد نسخة</span></label></div>
  <div style="text-align:end;margin-top:12px"><button id="dlgClose" type="button">حفظ</button></div>
 </dialog>
+<dialog id="newDlg">
+ <h2 style="font-size:30px">تفريغ جديد — من أين؟</h2>
+ <div class="newGrid">
+  <button type="button" data-n="rec">🎙 تسجيل<small>من الميكروفون أو ملف صوتي</small></button>
+  <button type="button" data-n="pdf">📄 PDF<small>نص أو صفحات ممسوحة</small></button>
+  <button type="button" data-n="paste">📋 لصق نص<small>نص منسوخ من أي مكان</small></button>
+  <button type="button" data-n="yt">▶ يوتيوب<small>برابط المقطع</small></button>
+ </div>
+ <div style="text-align:end;margin-top:12px"><button id="newClose" type="button">إلغاء</button></div>
+</dialog>
 <div id="toast" role="status"></div>
 <style>
 #printArea{display:none}
@@ -235,6 +271,6 @@ dialog p{color:var(--mute);font-size:17px;line-height:1.5;margin:4px 0}
 #fbar button{background:#fff;color:#e8251a;border:0;border-radius:999px;font-weight:700}#fTimer{font-variant-numeric:tabular-nums;font-size:22px}</style>
 <div id="fbar" class="hide" role="status"><span>● يسجّل</span><span id="fTimer">00:00</span><button id="fStop" type="button">إيقاف</button></div>
 
-<script src="app.js?v=pwa1"></script>
+<script src="app.js?v=src1"></script>
 </body>
 </html>

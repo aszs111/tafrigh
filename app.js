@@ -36,7 +36,7 @@ let S=[],cur=null;
 /* ---------- العرض ---------- */
 function blank(){return{id:uid(),title:'',kind:'محاضرة',speaker:'',date:today(),raw:'',blocks:[],topics:[],keywords:[],summary:'',refs:[],rels:[],created:Date.now(),updated:Date.now()}}
 function newSession(){const s=blank();S.unshift(s);open(s.id);saveOne(s)}
-function open(id){cur=S.find(x=>x.id===id)||null;renderAll()}
+function open(id){cur=S.find(x=>x.id===id)||null;renderAll();showPane(cur&&cur.src)}
 function renderList(){
   const q=$('search').value.trim();
   const arr=S.filter(s=>!q||(s.title+' '+s.topics.join(' ')+' '+s.speaker).includes(q));
@@ -401,7 +401,47 @@ $('audFile').addEventListener('change',async e=>{
 /* ---------- الأحداث ---------- */
 $('recBtn').addEventListener('click',()=>rec?stopRec():startRec());
 $('fStop').addEventListener('click',()=>{if(rec)stopRec()});
-$('newBtn').addEventListener('click',()=>{if(rec){toast('أوقف التسجيل أولًا');return}newSession()});
+/* ---------- المصادر الأربعة ---------- */
+function showPane(k){k=k||'rec';document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.dataset.p===k));document.querySelectorAll('.srcTabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.s===k)))}
+$('newBtn').addEventListener('click',()=>{if(rec||(typeof ytBusy!=='undefined'&&ytBusy)||pdfBusy){toast('أوقف العمل الجاري أولًا');return}$('newDlg').showModal()});
+$('newClose').addEventListener('click',()=>$('newDlg').close());
+document.querySelectorAll('.newGrid button').forEach(b=>b.addEventListener('click',()=>{$('newDlg').close();newSession();cur.src=b.dataset.n;saveOne(cur);showPane(cur.src);
+  const box=document.querySelector('.pane.on');box&&box.scrollIntoView({block:'center',behavior:'smooth'});
+  const f={pdf:'pdfFile',paste:'manual',yt:'ytUrl'}[cur.src];if(f==='manual'||f==='ytUrl')setTimeout(()=>$(f).focus(),300)}));
+document.querySelectorAll('.srcTabs button').forEach(b=>b.addEventListener('click',()=>{if(rec)return;showPane(b.dataset.s);if(cur){cur.src=b.dataset.s;queueSave()}}));
+
+/* ---------- التفريغ من PDF: يُقسَّم الملف خمس صفحات خمس صفحات ويُقرأ بـ Gemini ---------- */
+let pdfBusy=false,pdfStop=false,pdfF=null;
+$('pdfFile').addEventListener('change',e=>{pdfF=e.target.files[0]||null;$('pdfName').textContent=pdfF?pdfF.name:'اختر ملف PDF'});
+function loadScript(u){return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=u;sc.onload=res;sc.onerror=()=>rej(new Error('تعذّر تحميل مكتبة PDF'));document.head.appendChild(sc)})}
+async function pdfPart(blob,a,b){
+  const key=needKey('kGemini','Gemini');const data=await b64(blob);
+  const prompt=`انقل النص العربي في صفحات هذا الملف نقلًا حرفيًا كما هو بترتيب القراءة، دون تلخيص ولا تصحيح ولا زيادة ولا تعليق. احذف ترويسات الصفحات وتذييلاتها وأرقامها فقط. اجعل بين الفقرات سطرًا فارغًا، وضع الحواشي السفلية إن وجدت في آخر كل صفحة بعد سطر فيه: ـــــ . أعد النص وحده.`;
+  return withLite('mGeminiStt',async M=>{const j=await jfetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(M)}:generateContent?key=${encodeURIComponent(key)}`,{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({contents:[{parts:[{inline_data:{mime_type:'application/pdf',data}},{text:prompt}]}],generationConfig:{temperature:0}})});
+    return((j.candidates||[])[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim()});
+}
+$('pdfGo').addEventListener('click',async()=>{
+  if(pdfBusy){pdfStop=true;$('pdfGo').textContent='يتوقف…';return}
+  if(!pdfF){toast('اختر ملف PDF أولًا');$('pdfFile').click();return}
+  if(!cfg.kGemini){logErr('PDF','يحتاج مفتاح Gemini في الإعدادات');return}
+  if(!cur)newSession();const s=cur;if(!s.title){s.title=pdfF.name.replace(/\.pdf$/i,'');renderMeta();renderList()}
+  pdfBusy=true;pdfStop=false;$('pdfGo').textContent='إيقاف';setState('يُجهَّز الملف…');
+  try{
+    if(!window.PDFLib)await loadScript('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js');
+    const src=await PDFLib.PDFDocument.load(await pdfF.arrayBuffer(),{ignoreEncryption:true});
+    const N=src.getPageCount(),from=Math.max(1,+$('pdfFrom').value||1),to=Math.min(N,+$('pdfTo').value||N),STEP=5;
+    for(let a=from;a<=to&&!pdfStop;a+=STEP){
+      const b=Math.min(a+STEP-1,to);setState(`PDF: الصفحات ${a}–${b} من ${N}…`);
+      const d=await PDFLib.PDFDocument.create();(await d.copyPages(src,Array.from({length:b-a+1},(_,i)=>a-1+i))).forEach(p=>d.addPage(p));
+      const blob=new Blob([await d.save()],{type:'application/pdf'});
+      try{const t=await pdfPart(blob,a,b);if(t){s.raw+=(s.raw?'\n':'')+t;if(cur===s){$('raw').textContent=s.raw;$('raw').scrollTop=1e9}splitWords(t.replace(/\n+/g,' ')).forEach(x=>processChunk(x,s));saveOne(s)}}
+      catch(e){logErr('PDF (الصفحات '+a+'–'+b+')',e.message);break}
+    }
+    toast('انتهت قراءة الملف');
+  }catch(e){logErr('PDF',e.message)}
+  pdfBusy=false;$('pdfGo').textContent='فرّغ من PDF';setState();
+});
 $('list').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b&&!rec)open(b.dataset.id)});
 $('rel').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b&&!rec)open(b.dataset.id)});
 $('graph').addEventListener('click',e=>{const g=e.target.closest('g[data-id]');if(g&&!rec)open(g.dataset.id)});
@@ -552,7 +592,7 @@ if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceW
 /* ---------- البدء ---------- */
 (async()=>{
   idb=await openDB();
-  S=(await loadAll()).sort((a,b)=>(b.created||0)-(a.created||0));cur=S[0]||null;renderAll();
+  S=(await loadAll()).sort((a,b)=>(b.created||0)-(a.created||0));cur=S[0]||null;renderAll();showPane(cur&&cur.src);
   $('store').textContent=idb?'محفوظ في هذا المتصفح — صدّر نسخة احتياطية من الإعدادات':'محفوظ في هذا المتصفح';
   $('micNote').textContent='';setState();
   if(!cfg.kGemini&&!cfg.kOpenai&&!cfg.kClaude)toast('ابدأ بإدخال مفاتيحك من «الإعدادات»');
