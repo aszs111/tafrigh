@@ -153,11 +153,13 @@ const askJSON=async p=>parseJSON(await askAI(p));
 
 /* ---------- المعالجة: الأصل محفوظ، والتعليقات في الحواشي ---------- */
 const norm=s=>String(s).replace(/[ؐ-ًؚ-ٰٟۖ-ۭـ]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/[^ء-يa-zA-Z0-9\s]/g,' ').split(/\s+/).filter(Boolean);
+/* المقارنة بمحاذاة الكلمات (أطول تتابع مشترك)، فلا يُفسد دمجُ كلمتين أو تصحيحُ كلمة واحدة المقارنةَ كلها */
 function faithful(src,out){
-  const a=norm(src),b=norm(out);if(!a.length)return true;
-  if(Math.abs(a.length-b.length)>Math.max(1,a.length*0.04))return false;
-  let same=0;const n=Math.min(a.length,b.length);for(let i=0;i<n;i++)if(a[i]===b[i])same++;
-  return same/a.length>=0.93;
+  const a=norm(src),b=norm(out);if(!a.length)return true;if(!b.length)return false;
+  const n=a.length,m=b.length;let prev=new Array(m+1).fill(0),curr=new Array(m+1).fill(0);
+  for(let i=1;i<=n;i++){for(let j=1;j<=m;j++)curr[j]=a[i-1]===b[j-1]?prev[j-1]+1:Math.max(prev[j],curr[j-1]);[prev,curr]=[curr,prev]}
+  const l=prev[m],missing=n-l,added=m-l,tol=Math.max(2,Math.ceil(n*0.06));
+  return missing<=tol&&added<=tol;
 }
 const tashText=()=>cfg.tash==='full'?'شكّل النص تشكيلًا كاملًا صحيحًا':cfg.tash==='light'?'شكّل ما يُشكل فقط من الكلمات':'لا تشكّل النص';
 let queue=Promise.resolve();
