@@ -216,6 +216,8 @@ dialog::backdrop{background:#0008}
 dialog label{display:block;margin:10px 0 4px;font-weight:600}
 dialog input:not([type=file]){width:100%;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);min-height:44px;font-size:16px}
 .fileBtn{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 14px;min-height:44px;cursor:pointer;background:var(--card)}
+.free,.paid{font-size:13px;font-weight:700;border-radius:6px;padding:1px 7px;margin-inline-start:6px;vertical-align:middle}.free{background:#d8f3e3;color:#11643a}.paid{background:#fdecd2;color:#8a5a00}
+.how{margin:6px 0 4px;font-size:16px;line-height:1.7}.how summary{cursor:pointer;color:var(--main);font-weight:700}.how ol{padding-inline-start:20px;margin:6px 0}.how p{color:var(--ink)!important;font-size:15.5px!important;margin:4px 0!important}
 dialog select{width:100%;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);min-height:44px}
 dialog p{color:var(--mute);font-size:17px;line-height:1.5;margin:4px 0}
 #toast{position:fixed;bottom:80px;inset-inline:16px;margin:auto;max-width:520px;background:var(--main);color:#fff;padding:10px 16px;border-radius:12px;text-align:center;opacity:0;pointer-events:none;transition:opacity .3s}
@@ -235,10 +237,30 @@ dialog p{color:var(--mute);font-size:17px;line-height:1.5;margin:4px 0}
   <option value="chatgpt">ChatGPT</option>
   <option value="gemini">Gemini</option>
  </select>
+ <p style="background:var(--main2);border-radius:10px;padding:8px 12px;font-size:17px;line-height:1.7;margin:10px 0 4px"><b>أقل ما تحتاجه:</b> مفتاح <b>Gemini</b> المجاني وحده؛ اجعل «محرك التفريغ» و«نموذج المعالجة» كليهما Gemini. والمفتاحان الآخران اختياريان.</p>
  <p id="keyHint" style="color:#c0392b"></p>
- <label for="kGemini">مفتاح Gemini</label><input id="kGemini" type="password" autocomplete="off" dir="ltr">
- <label for="kOpenai">مفتاح OpenAI</label><input id="kOpenai" type="password" autocomplete="off" dir="ltr">
- <label for="kClaude">مفتاح Claude (Anthropic)</label><input id="kClaude" type="password" autocomplete="off" dir="ltr">
+ <label for="kGemini">مفتاح Gemini <span class="free">مجاني</span></label><input id="kGemini" type="password" autocomplete="off" dir="ltr" placeholder="AIza…">
+ <details class="how"><summary>كيف أحصل عليه؟ (دقيقتان، مجانًا)</summary><ol>
+  <li>افتح <a href="https://aistudio.google.com/apikey" style="color:var(--main);font-weight:700" target="_blank" rel="noopener">aistudio.google.com/apikey</a> <b>في Chrome</b> (لا داخل تطبيق آخر)، وادخل بحساب Google.</li>
+  <li>اضغط <b>«Create API key»</b>، وإن سُئلت عن مشروع فاختر <b>«Create new project»</b>. وإن وجدت مفتاحًا جاهزًا فاستعمله.</li>
+  <li>اضغط أيقونة <b>النسخ</b> بجانب المفتاح، ثم الصقه في الخانة أعلاه واضغط «حفظ».</li></ol>
+  <p><b>مجاني:</b> لا يحتاج بطاقة، لكن له <b>حصة يومية محدودة</b> لكل نموذج تتجدد كل يوم؛ تكفي للتجربة والمقاطع القصيرة. إذا نفدت انتقل التطبيق تلقائيًا إلى نموذج أخف.</p>
+  <p><b>للاستعمال الكثير:</b> فعّل الدفع من <a href="https://aistudio.google.com/billing" style="color:var(--main);font-weight:700" target="_blank" rel="noopener">aistudio.google.com/billing</a> فترتفع الحدود كثيرًا بتكلفة قليلة. ملاحظة: اشتراك Gemini Pro في تطبيق Gemini لا يشمل هذه المفاتيح.</p>
+  <p><b>إن ظهر «The request is suspicious»:</b> افتح الرابط في Chrome نفسه وأطفئ VPN، وتأكد من توثيق رقم الجوال في حساب Google.</p>
+ </details>
+ <label for="kOpenai">مفتاح OpenAI <span class="paid">مدفوع · اختياري</span></label><input id="kOpenai" type="password" autocomplete="off" dir="ltr" placeholder="sk-…">
+ <details class="how"><summary>كيف أحصل عليه؟</summary><ol>
+  <li>افتح <a href="https://platform.openai.com/api-keys" style="color:var(--main);font-weight:700" target="_blank" rel="noopener">platform.openai.com/api-keys</a> وادخل (حسابه منفصل عن اشتراك ChatGPT).</li>
+  <li>اشحن رصيدًا من <a href="https://platform.openai.com/settings/organization/billing/overview" style="color:var(--main);font-weight:700" target="_blank" rel="noopener">صفحة الفوترة</a> بزر «Add credit».</li>
+  <li>اضغط <b>«Create new secret key»</b> وانسخه فورًا؛ لا يظهر مرة أخرى.</li></ol>
+  <p>تحتاجه فقط لمحرك Whisper أو نموذج ChatGPT.</p></details>
+ <label for="kClaude">مفتاح Claude (Anthropic) <span class="paid">مدفوع · اختياري</span></label><input id="kClaude" type="password" autocomplete="off" dir="ltr" placeholder="sk-ant-…">
+ <details class="how"><summary>كيف أحصل عليه؟</summary><ol>
+  <li>افتح <a href="https://platform.claude.com" style="color:var(--main);font-weight:700" target="_blank" rel="noopener">platform.claude.com</a> وادخل أو أنشئ حسابًا (منفصل عن تطبيق Claude).</li>
+  <li>اشحن رصيدًا من <a href="https://platform.claude.com/settings/billing" style="color:var(--main);font-weight:700" target="_blank" rel="noopener">صفحة الفوترة</a> بزر <b>«Buy credits»</b>؛ ابدأ بمبلغ صغير.</li>
+  <li>افتح <a href="https://platform.claude.com/settings/keys" style="color:var(--main);font-weight:700" target="_blank" rel="noopener">صفحة المفاتيح</a> واضغط <b>«Create key»</b>: اختر اسمك في «Linked account»، ومساحة العمل الافتراضية في «Scope» (لا «Organization»).</li>
+  <li>انسخ المفتاح فورًا؛ يظهر مرة واحدة فقط.</li></ol>
+  <p>اختياري: يعطي تشكيلًا وحواشي أدق، ويخفف الضغط على حصة Gemini. وGemini يبقى لتحويل الصوت ويوتيوب وPDF إلى نص.</p></details>
  <label for="srvUrl">عنوان سيرفر التفريغ</label><input id="srvUrl" type="url" dir="ltr" placeholder="https://.../v1/audio/transcriptions">
  <details><summary>أسماء النماذج</summary>
   <label for="mGeminiStt">Gemini للتفريغ</label><input id="mGeminiStt" dir="ltr">
@@ -277,9 +299,11 @@ dialog p{color:var(--mute);font-size:17px;line-height:1.5;margin:4px 0}
    <ul class="tl"><li>كلام المتكلم يبقى <b>بحروفه</b>، ويُضاف له التشكيل والترقيم فقط.</li><li>العزو والتخريج والتصحيحات المحتملة والتعليقات تأتي في <b>الحواشي</b> المرقّمة.</li><li><b>ا+ / ا−</b> لتكبير الخط وتصغيره، والنص مضبوط بالكشيدة.</li></ul></section>
   <section data-i="3"><h2 class="th">٣. ما بعد التفريغ</h2>
    <ul class="tl"><li><b>لخّص:</b> الفكرة والمسائل والأدلة والخلاصة.</li><li><b>إلى الفصحى:</b> نسخة فصيحة من الكلام العامي، والأصل باقٍ.</li><li><b>حلّل واربط:</b> الموضوعات والمراجع وربط التفريغات ببعضها.</li><li><b>PDF:</b> بالحواشي أو بدونها، والملخص والفصحى كلٌّ وحده.</li></ul></section>
-  <section data-i="4"><h2 class="th">٤. المفاتيح</h2>
-   <ul class="tl"><li>افتح <b>«الإعدادات»</b> وأدخل مفتاح <b>Gemini</b> على الأقل؛ يكفي وحده للتفريغ والمعالجة.</li><li>ومفتاح <b>Claude</b> اختياري لمعالجة أدق.</li><li>المفاتيح تُحفظ في جهازك وحده.</li></ul>
-   <button id="tourKeys" type="button" style="width:100%;margin-top:6px">افتح الإعدادات الآن</button></section>
+  <section data-i="4"><h2 class="th">٤. مفتاح Gemini المجاني</h2>
+   <p class="tp" style="margin:0 0 6px">يحتاج التطبيق مفتاحًا واحدًا على الأقل، وأسهلها <b>Gemini</b>، وهو <b>مجاني</b> بلا بطاقة:</p>
+   <ol class="tl"><li>افتح <a href="https://aistudio.google.com/apikey" style="color:var(--main);font-weight:700" target="_blank" rel="noopener">aistudio.google.com/apikey</a> في Chrome وادخل بحساب Google.</li><li>اضغط «Create API key» ثم انسخ المفتاح.</li><li>الصقه في «الإعدادات» ← «مفتاح Gemini».</li></ol>
+   <p class="tp" style="font-size:16px;color:var(--mute);margin:6px 0">للمجاني حصة يومية محدودة تتجدد كل يوم. ومفتاحا Claude وOpenAI اختياريان ومدفوعان، وشرحهما في الإعدادات.</p>
+   <button id="tourKeys" type="button" style="width:100%;margin-top:4px">افتح الإعدادات الآن</button></section>
   <section data-i="5"><h2 class="th">٥. ثبّته على جهازك</h2>
    <p class="tp">ثبّت «تفريغ» ليظهر بين تطبيقاتك، ويفتح في نافذة كاملة، ويظهر في قائمة «مشاركة» في يوتيوب.</p>
    <button id="tourInst" type="button" class="hide" style="width:100%;background:var(--acc);color:#1b1200;border:0;font-weight:700;font-size:21px;min-height:52px">⬇ ثبّت التطبيق</button>
@@ -333,6 +357,6 @@ dialog p{color:var(--mute);font-size:17px;line-height:1.5;margin:4px 0}
 #fbar button{background:#fff;color:#e8251a;border:0;border-radius:999px;font-weight:700}#fTimer{font-variant-numeric:tabular-nums;font-size:22px}</style>
 <div id="fbar" class="hide" role="status"><span>● يسجّل</span><span id="fTimer">00:00</span><button id="fStop" type="button">إيقاف</button></div>
 
-<script src="app.js?v=about1"></script>
+<script src="app.js?v=keys1"></script>
 </body>
 </html>
