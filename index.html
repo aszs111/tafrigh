@@ -104,6 +104,11 @@ textarea#manual{width:100%;min-height:90px;border:0;border-top:1px solid var(--l
     <div class="bh"><b>النص الخام</b><span id="rawState">ينتظر التسجيل — يُرسل للمعالجة كل 10 ثوانٍ</span></div>
     <div id="raw"></div>
     <div id="errBox" class="hide" style="padding:6px 14px;border-top:1px solid var(--line)"><button id="retryBtn" type="button" class="hide" style="margin-bottom:6px"></button><details><summary style="color:#c0392b;cursor:pointer">أخطاء (<span id="errN">0</span>) — اضغط لعرضها</summary><ol id="errList" dir="auto" style="font-size:15px;line-height:1.5;padding-inline-start:20px;margin:6px 0;overflow-wrap:anywhere"></ol></details></div>
+    <div class="yt" style="padding:8px 14px;border-top:1px solid var(--line);display:grid;gap:6px">
+     <input id="ytUrl" type="url" dir="ltr" placeholder="رابط مقطع يوتيوب" style="width:100%;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-height:44px;font-size:16px">
+     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:17px">من الدقيقة <input id="ytFrom" type="number" min="0" inputmode="numeric" placeholder="0" style="width:70px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);min-height:40px;font-size:16px"> إلى <input id="ytTo" type="number" min="0" inputmode="numeric" placeholder="النهاية" style="width:80px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);min-height:40px;font-size:16px">
+      <button id="ytBtn" type="button">فرّغ من يوتيوب</button><button id="tabBtn" type="button" class="hide">سجّل صوت تبويب</button></div>
+    </div>
     <textarea id="manual" placeholder="أو الصق نصًا مفرّغًا هنا ثم اضغط «عالج النص»"></textarea>
     <div class="bh" style="border:0"><span id="micNote"></span><span class="tools"><label class="fileBtn"><input id="audFile" type="file" accept="audio/*,video/*" hidden><span>فرّغ ملفًا صوتيًا</span></label><button id="manBtn" type="button">عالج النص</button></span></div>
    </div>

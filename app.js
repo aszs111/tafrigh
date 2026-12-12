@@ -251,10 +251,18 @@ function startSegment(s){
   mr.onstop=()=>{sendAudio(new Blob(chunks,{type:mr&&mr.mimeType||mime||'audio/webm'}),s);if(rec)startSegment(s)};
   mr.start();
 }
-async function startRec(){
+async function startRec(tab){
   if(!navigator.mediaDevices||!window.MediaRecorder){toast('المتصفح لا يدعم التسجيل');return}
   if(cfg.engine==='gemini'&&!cfg.kGemini||cfg.engine==='whisper'&&!cfg.kOpenai||cfg.engine==='server'&&!cfg.srvUrl){toast('أكمل إعداد محرك التفريغ أولًا');$('setBtn').click();return}
+  if(tab){
+    /* صوت تبويب أو الشاشة (على الحاسب): يُختار التبويب ويُفعَّل «مشاركة الصوت» */
+    try{const d=await navigator.mediaDevices.getDisplayMedia({video:true,audio:true});const a=d.getAudioTracks();
+      if(!a.length){d.getTracks().forEach(t=>t.stop());toast('لم يُشارَك الصوت؛ فعّل «مشاركة صوت التبويب» عند الاختيار');return}
+      d.getVideoTracks().forEach(t=>t.stop());stream=new MediaStream(a);a[0].addEventListener('ended',()=>{if(rec)stopRec()})}
+    catch(e){toast('أُلغي اختيار التبويب');return}
+  }else{
   try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}catch(e){toast('لم يُؤذن باستخدام الميكروفون');return}
+  }
   if(!cur)newSession();
   const s=cur;rec=true;secs=0;
   $('recBtn').classList.add('on');$('recLbl').textContent='إيقاف';
@@ -290,6 +298,50 @@ async function fileToChunks(file,segSec=45){
   const seg=segSec*rate,out=[];for(let i=0;i<pcm.length;i+=seg)out.push(wav(pcm.subarray(i,i+seg),rate));
   return out;
 }
+
+/* ---------- تفريغ مقطع يوتيوب برابطه (عبر Gemini، للمقاطع العامة فقط) ---------- */
+const ytId=u=>{const m=String(u).match(/(?:youtu\.be\/|v=|shorts\/|live\/|embed\/)([\w-]{11})/);return m&&m[1]};
+async function ytPart(url,a,b){
+  const key=needKey('kGemini','Gemini');
+  const prompt=`فرّغ الكلام المنطوق في هذا الجزء من المقطع (من الثانية ${a} إلى الثانية ${b}) تفريغًا حرفيًا كما نُطق، دون تشكيل ولا تصحيح ولا زيادة ولا حذف ولا تعليق ولا وصف للمشاهد. إن كان هذا الجزء بعد نهاية المقطع فأعد كلمة [[انتهى]] وحدها. إن لم يكن فيه كلام فأعد نصًا فارغًا.`;
+  try{
+    const j=await jfetch('https://generativelanguage.googleapis.com/v1beta/interactions',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
+      body:JSON.stringify({model:cfg.mGeminiStt,input:[{type:'video',uri:url,processing:{type:'static',start_offset:a,end_offset:b}},{type:'text',text:prompt}]})});
+    if(j&&j.output_text)return String(j.output_text).trim();
+    const st=(j&&j.steps||[]).filter(x=>x.type==='model_output').pop();
+    return((st&&st.content)||[]).map(c=>c.text||'').join('').trim();
+  }catch(e){
+    if(!/^(400|404)/.test(e.message))throw e;
+    /* احتياط: الطريقة الأقدم */
+    const j=await jfetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.mGeminiStt)}:generateContent?key=${encodeURIComponent(key)}`,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({contents:[{parts:[{file_data:{file_uri:url}},{text:prompt}]}],generationConfig:{temperature:0}})});
+    return((j.candidates||[])[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim();
+  }
+}
+let ytBusy=false,ytStop=false;
+$('ytBtn').addEventListener('click',async()=>{
+  if(ytBusy){ytStop=true;$('ytBtn').textContent='يتوقف…';return}
+  const id=ytId($('ytUrl').value);if(!id){toast('الصق رابط مقطع يوتيوب صحيحًا');return}
+  if(!cfg.kGemini){toast('تفريغ يوتيوب يحتاج مفتاح Gemini');return}
+  if(rec){toast('أوقف التسجيل أولًا');return}
+  if(!cur)newSession();const s=cur;const url='https://www.youtube.com/watch?v='+id;
+  const from=Math.max(0,(+$('ytFrom').value||0)*60),to=(+$('ytTo').value||0)*60||Infinity;
+  ytBusy=true;ytStop=false;$('ytBtn').textContent='إيقاف التفريغ';
+  const W=300;let empty=0;
+  for(let a=from;a<to&&!ytStop;a+=W){
+    const b=Math.min(a+W,to);setState(`يوتيوب: الدقائق ${Math.floor(a/60)}–${Math.ceil(b/60)}…`);
+    try{const t=await ytPart(url,a,b);
+      if(/\[\[انتهى\]\]/.test(t)&&t.replace(/\[\[انتهى\]\]/,'').trim().length<5)break;
+      const clean=t.replace(/\[\[انتهى\]\]/g,'').trim();
+      if(clean){empty=0;s.raw+=(s.raw?' ':'')+clean;if(cur===s){$('raw').textContent=s.raw;$('raw').scrollTop=1e9}queueText(clean,s);saveOne(s)}
+      else if(++empty>=2)break;
+    }catch(e){logErr('يوتيوب (الدقائق '+Math.floor(a/60)+'–'+Math.ceil(b/60)+')',e.message);break}
+  }
+  flushText(s);ytBusy=false;$('ytBtn').textContent='فرّغ من يوتيوب';setState();toast('انتهى تفريغ المقطع');
+});
+if(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia&&!/Android|iPhone|iPad/i.test(navigator.userAgent))$('tabBtn').classList.remove('hide');
+$('tabBtn').addEventListener('click',()=>{if(!rec)startRec(true)});
+
 $('audFile').addEventListener('change',async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
   if(rec){toast('أوقف التسجيل أولًا');return}
