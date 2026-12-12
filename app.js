@@ -347,22 +347,36 @@ async function fileToChunks(file,segSec=45){
 const ytId=u=>{const m=String(u).match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/live\/|\/embed\/|\/v\/)([\w-]{11})(?![\w-])/);return m&&m[1]};
 async function ytPart(url,a,b){return withLite('mGeminiStt',M=>ytPart1(url,a,b,M))}
 async function ytPart1(url,a,b,M){
-  const key=needKey('kGemini','Gemini');
-  const prompt=`فرّغ الكلام المنطوق في هذا الجزء من المقطع (من الثانية ${a} إلى الثانية ${b}) تفريغًا حرفيًا كما نُطق، دون تشكيل ولا تصحيح ولا زيادة ولا حذف ولا تعليق ولا وصف للمشاهد. إن كان هذا الجزء بعد نهاية المقطع فأعد كلمة [[انتهى]] وحدها. إن لم يكن فيه كلام فأعد نصًا فارغًا.`;
+  const key=needKey('kGemini','Gemini');const clip=a>0||isFinite(b);
+  const prompt=`فرّغ الكلام المنطوق في ${clip?`هذا الجزء من المقطع (من ${fmtT(a)} إلى ${isFinite(b)?fmtT(b):'النهاية'})`:'هذا المقطع كاملًا'} تفريغًا حرفيًا كما نُطق، دون تشكيل ولا تصحيح ولا زيادة ولا حذف ولا تعليق ولا وصف للمشاهد، ولا تكرر كلامًا لم يكرره المتكلم.
+- اكتب في أول سطر مدة المقطع كله بهذه الصيغة: [[المدة 00:00:00]]
+- وضع قبل كل دقيقتين تقريبًا من الكلام علامة الوقت الذي وصلت إليه في المقطع بهذه الصيغة: [[00:00:00]]
+- إن كان هذا الجزء بعد نهاية المقطع فأعد [[انتهى]] وحدها.`;
   try{
+    const v={type:'video',uri:url};if(clip)v.processing={type:'static',start_offset:Math.round(a),...(isFinite(b)?{end_offset:Math.round(b)}:{})};
     const j=await jfetch('https://generativelanguage.googleapis.com/v1beta/interactions',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
-      body:JSON.stringify({model:M,input:[{type:'video',uri:url,processing:{type:'static',start_offset:a,end_offset:b}},{type:'text',text:prompt}]})});
+      body:JSON.stringify({model:M,input:[v,{type:'text',text:prompt}]})});
     if(j&&j.output_text)return String(j.output_text).trim();
     const st=(j&&j.steps||[]).filter(x=>x.type==='model_output').pop();
     return((st&&st.content)||[]).map(c=>c.text||'').join('').trim();
   }catch(e){
     if(e.quota||!/^(400|404)/.test(e.message))throw e;
-    /* احتياط: الطريقة الأقدم */
+    /* احتياط: الطريقة الأقدم، مع تحديد الجزء فيها أيضًا */
+    const part={file_data:{file_uri:url}};if(clip)part.video_metadata={start_offset:Math.round(a)+'s',...(isFinite(b)?{end_offset:Math.round(b)+'s'}:{})};
     const j=await jfetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(M)}:generateContent?key=${encodeURIComponent(key)}`,{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({contents:[{parts:[{file_data:{file_uri:url}},{text:prompt}]}],generationConfig:{temperature:0}})});
+      body:JSON.stringify({contents:[{parts:[part,{text:prompt}]}],generationConfig:{temperature:0}})});
     return((j.candidates||[])[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim();
   }
 }
+const fmtT=sec=>{sec=Math.max(0,Math.round(sec));const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),x=sec%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
+const toSec=t=>{const p=t.split(':').map(Number);return p.reduce((a,v)=>a*60+v,0)};
+/* يُستخرج من الرد: المدة، وآخر وقت بلغه، والنص بلا علامات */
+function ytParse(t){const d=t.match(/\[\[\s*المدة\s*([\d:]+)\s*\]\]/);const ts=[...t.matchAll(/\[\[\s*(\d{1,2}(?::\d{2}){1,2})\s*\]\]/g)].map(m=>toSec(m[1]));
+  return{dur:d?toSec(d[1]):0,last:ts.length?Math.max(...ts):0,end:/\[\[\s*انتهى\s*\]\]/.test(t),text:t.replace(/\[\[[^\]]*\]\]/g,' ').replace(/[ \t]+/g,' ').replace(/ *\n */g,'\n').trim()}}
+/* كشف التكرار: إن جاء نص مطابق في أكثره لما فُرِّغ قبله فهو تكرار لا كلام جديد */
+function repeated(prev,next){const a=new Set(norm(prev.slice(-6000))),b=norm(next);if(b.length<20)return false;let k=0;for(const w of b)if(a.has(w))k++;
+  const shingle=x=>{const w=norm(x),o=new Set();for(let i=0;i+4<=w.length;i++)o.add(w.slice(i,i+4).join(' '));return o};
+  const A=shingle(prev.slice(-8000)),B=shingle(next);if(!B.size)return false;let c=0;B.forEach(x=>{if(A.has(x))c++});return c/B.size>0.6}
 let ytBusy=false,ytStop=false;
 /* معاينة المقطع: صورته وعنوانه، ويُكتشف الرابط حال لصقه */
 let ytMeta={id:null,title:''};
@@ -372,7 +386,7 @@ async function ytPreview(){
     if(u)$('ytHint').textContent=/\/post\/|\/community/.test(u)?'هذا رابط منشور لا رابط مقطع: افتح المقطع نفسه ثم «مشاركة».':'هذا ليس رابط مقطع يوتيوب.';return null}
   $('ytHint').textContent='';if(ytMeta.id===id)return id;
   ytMeta={id,title:''};$('ytCard').classList.remove('hide');$('ytThumb').src='https://i.ytimg.com/vi/'+id+'/mqdefault.jpg';$('ytTitle').textContent='مقطع يوتيوب';
-  const done=cur&&cur.yt&&cur.yt.id===id?cur.yt.done:0;$('ytSub').textContent=done?'فُرِّغ منه حتى الدقيقة '+Math.round(done/60)+' — اضغط لإكمال الباقي':'جاهز للتفريغ';
+  const done=cur&&cur.yt&&cur.yt.id===id?cur.yt.done:0;$('ytSub').textContent=done?'فُرِّغ منه حتى '+fmtT(done)+' — اضغط لإكمال الباقي':'جاهز للتفريغ';
   $('ytBtn').textContent=done?'أكمل التفريغ':'فرّغ المقطع';
   try{const r=await fetch('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent('https://www.youtube.com/watch?v='+id));if(r.ok){const j=await r.json();if(ytMeta.id===id){ytMeta.title=j.title||'';$('ytTitle').textContent=j.title||'مقطع يوتيوب';if(j.author_name)$('ytSub').textContent=j.author_name+' · '+$('ytSub').textContent}}}catch(e){}
   return id}
@@ -390,24 +404,32 @@ $('ytBtn').addEventListener('click',async()=>{
   const fromIn=+$('ytFrom').value||0,toIn=+$('ytTo').value||0;
   const resume=!fromIn&&s.yt&&s.yt.id===id&&s.yt.done?s.yt.done:0;
   const from=resume||Math.max(0,fromIn*60),to=toIn*60||Infinity;
-  s.yt={id,done:from};saveOne(s);
+  s.yt={id,done:from,dur:(s.yt&&s.yt.id===id&&s.yt.dur)||0};saveOne(s);
   ytBusy=true;ytStop=false;$('ytBtn').textContent='■ إيقاف';
-  const W=300;let empty=0,finished=false;
-  for(let a=from;a<to&&!ytStop;a+=W){
-    const b=Math.min(a+W,to);const msg=`يُفرَّغ: الدقائق ${Math.floor(a/60)}–${Math.ceil(b/60)}`;setState(msg);ytProgress(a,from,to,msg+'…');
-    try{const t=await ytPart(url,a,b);
-      const end=/\[\[انتهى\]\]/.test(t);const clean=t.replace(/\[\[انتهى\]\]/g,'').trim();
-      if(clean){empty=0;s.raw+=(s.raw?' ':'')+clean;if(cur===s){$('raw').textContent=s.raw;$('raw').scrollTop=1e9}queueText(clean,s)}
-      s.yt.done=b;saveOne(s);
-      if(end&&clean.length<5){finished=true;break}
-      if(!clean&&++empty>=2){finished=true;break}
-      if(b>=to)finished=true;
-    }catch(e){logErr('يوتيوب (الدقائق '+Math.floor(a/60)+'–'+Math.ceil(b/60)+')',e.message);break}
+  let finished=false,pos=from,dur=s.yt.dur||0,stuck=0;
+  while(!ytStop&&pos<to){
+    const end=Math.min(to,dur?dur:Infinity,pos+1800);/* حتى نصف ساعة في الطلب الواحد */
+    const msg=`يُفرَّغ من ${fmtT(pos)}${dur?' — المدة '+fmtT(dur):''}`;setState(msg);ytProgress(pos,from,dur?Math.min(to,dur):to,msg+'…');
+    let r;try{r=ytParse(await ytPart(url,pos,end))}catch(e){logErr('يوتيوب (من '+fmtT(pos)+')',e.message);break}
+    if(r.dur&&!dur){dur=r.dur;s.yt.dur=dur}
+    if(r.text&&repeated(s.raw||'',r.text)){logErr('يوتيوب','توقّف التفريغ عند '+fmtT(pos)+' لأن Gemini أعاد كلامًا سبق تفريغه؛ ما قبل هذا الموضع سليم');finished='repeat';break}
+    if(r.text){s.raw+=(s.raw?' ':'')+r.text;if(cur===s){$('raw').textContent=s.raw;$('raw').scrollTop=1e9}queueText(r.text,s)}
+    let next=isFinite(end)?end:(r.last||0);
+    const effEnd=dur?Math.min(end,dur):end;
+    if(r.last&&r.last>pos&&isFinite(effEnd)&&r.last<effEnd-180)next=r.last;/* الرد انقطع قبل نهاية الجزء بوضوح: نكمل من آخر وقت بلغه */
+    else if(dur&&!isFinite(next))next=dur;
+    if(r.end&&!r.text){finished=true;break}
+    if(!isFinite(end)&&!r.last){finished=true;break}/* المقطع كله في طلب واحد بلا علامات */
+    if(next<=pos){if(++stuck>=2){finished=true;break}next=pos+1800}
+    pos=next;s.yt.done=pos;saveOne(s);
+    if(dur&&pos>=dur-5){finished=true;break}
   }
+  if(pos>=to)finished=true;
   flushText(s);ytBusy=false;setState();
-  const doneMin=Math.round(s.yt.done/60);
-  if(finished){s.yt.done=0;$('ytBar').style.width='100%';$('ytProgT').textContent='اكتمل التفريغ ✓';$('ytBtn').textContent='فرّغ المقطع';$('ytSub').textContent='اكتمل التفريغ';toast('اكتمل تفريغ المقطع')}
-  else{$('ytProgT').textContent='توقف عند الدقيقة '+doneMin+'؛ اضغط «أكمل التفريغ» للمتابعة';$('ytBtn').textContent='أكمل التفريغ'}
+  const doneAt=fmtT(s.yt.done);
+  if(finished==='repeat'){$('ytProgT').textContent='توقف عند '+fmtT(s.yt.done)+' بسبب تكرار من Gemini؛ ما قبله سليم';$('ytBtn').textContent='فرّغ المقطع'}
+  else if(finished){s.yt.done=0;$('ytBar').style.width='100%';$('ytProgT').textContent='اكتمل التفريغ ✓';$('ytBtn').textContent='فرّغ المقطع';$('ytSub').textContent='اكتمل التفريغ';toast('اكتمل تفريغ المقطع')}
+  else{$('ytProgT').textContent='توقف عند '+doneAt+'؛ اضغط «أكمل التفريغ» للمتابعة';$('ytBtn').textContent='أكمل التفريغ'}
   saveOne(s);
 });
 /* استقبال المشاركة من تطبيق يوتيوب (بعد تثبيت التطبيق) */
