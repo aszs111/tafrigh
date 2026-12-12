@@ -321,8 +321,9 @@ async function ytPart(url,a,b){
 let ytBusy=false,ytStop=false;
 $('ytBtn').addEventListener('click',async()=>{
   if(ytBusy){ytStop=true;$('ytBtn').textContent='يتوقف…';return}
-  const id=ytId($('ytUrl').value);if(!id){toast('الصق رابط مقطع يوتيوب صحيحًا');return}
-  if(!cfg.kGemini){toast('تفريغ يوتيوب يحتاج مفتاح Gemini');return}
+  const u=$('ytUrl').value.trim(),id=ytId(u);
+  if(!id){const m=/\/post\/|\/community/.test(u)?'هذا رابط منشور في يوتيوب لا رابط مقطع: افتح المقطع نفسه ثم «مشاركة» ثم «نسخ الرابط»':'هذا ليس رابط مقطع يوتيوب: افتح المقطع ثم «مشاركة» ثم «نسخ الرابط»';setState(m);logErr('يوتيوب',m);return}
+  if(!cfg.kGemini){logErr('يوتيوب','يحتاج مفتاح Gemini في الإعدادات');return}
   if(rec){toast('أوقف التسجيل أولًا');return}
   if(!cur)newSession();const s=cur;const url='https://www.youtube.com/watch?v='+id;
   const from=Math.max(0,(+$('ytFrom').value||0)*60),to=(+$('ytTo').value||0)*60||Infinity;
