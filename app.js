@@ -103,7 +103,15 @@ function needKey(k,name){if(!cfg[k])throw new Error('لا يوجد مفتاح '+
 /* نموذج المعالجة: المختار إن كان له مفتاح، وإلا أول نموذج له مفتاح */
 const AIKEY={claude:'kClaude',chatgpt:'kOpenai',gemini:'kGemini'};
 function pickAI(){if(cfg[AIKEY[cfg.ai]])return cfg.ai;return['gemini','claude','chatgpt'].find(a=>cfg[AIKEY[a]])||cfg.ai}
-function parseJSON(t){t=String(t||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/```$/,'');const a=t.indexOf('{'),b=t.lastIndexOf('}');return JSON.parse(a>=0?t.slice(a,b+1):t)}
+/* قراءة JSON متسامحة: تقبل نصًا قبله أو بعده، أو أكثر من كائن متتابع (تُدمج فقراتها) */
+function parseJSON(t){t=String(t||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/```\s*$/,'');
+  try{return JSON.parse(t)}catch(e){}
+  const objs=[];let d=0,st=-1,q=false,esc=false;
+  for(let i=0;i<t.length;i++){const c=t[i];if(q){if(esc)esc=false;else if(c==='\\')esc=true;else if(c==='"')q=false;continue}
+    if(c==='"')q=true;else if(c==='{'){if(!d)st=i;d++}else if(c==='}'&&d){d--;if(!d){try{objs.push(JSON.parse(t.slice(st,i+1)))}catch(e){}}}}
+  if(!objs.length)throw new Error('ردّ النموذج ليس JSON صالحًا');
+  if(objs.length===1)return objs[0];
+  const o=Object.assign({},objs[0]);o.paras=objs.flatMap(x=>x.paras||[]);return o}
 
 /* ---------- نموذج Gemini احتياطي عند نفاد الحصة ---------- */
 const LITE='gemini-3.5-flash-lite',spent=new Set();
@@ -161,6 +169,29 @@ function faithful(src,out){
   const l=prev[m],missing=n-l,added=m-l,tol=Math.max(2,Math.ceil(n*0.06));
   return missing<=tol&&added<=tol;
 }
+/* الدمج الأمين: كلمات المتكلم هي الأصل دائمًا.
+   كل كلمة طابقها النموذج تؤخذ بتشكيله وترقيمه، وكل كلمة غيّرها أو حذفها تبقى كما سُمعت،
+   وما زاده النموذج يُسقط، وما استبدله يُذكر في الحاشية. فلا يُرَدّ مقطع كامل بعد اليوم. */
+function mergeKeep(raw,paras){
+  const rw=raw.split(/\s+/).filter(Boolean),rk=rw.map(w=>norm(w).join(''));
+  const mt=[];paras.forEach((p,pi)=>String(p.text).split(/\s+/).filter(Boolean).forEach(w=>{const k=norm(w).join('');if(k)mt.push({w,k,pi});else if(mt.length)mt[mt.length-1].w+=' '+w}));
+  const n=rw.length,m=mt.length;
+  const L=Array.from({length:n+1},()=>new Uint16Array(m+1));
+  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i][j]=rk[i]&&rk[i]===mt[j].k?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);
+  const out=paras.map(p=>({t:p.type==='q'?'q':'p',w:[],n:(p.notes||[]).filter(x=>x&&x.x).map(x=>({k:String(x.k||'تعليق'),x:String(x.x)}))}));
+  if(!out.length)out.push({t:'p',w:[],n:[]});
+  let i=0,j=0,pi=0,kept=[],added=[];const sub=[];
+  const flush=()=>{if(kept.length&&added.length)sub.push({pi,a:kept.join(' '),b:added.join(' ')});kept=[];added=[]};
+  while(i<n||j<m){
+    if(i<n&&j<m&&rk[i]&&rk[i]===mt[j].k){flush();pi=mt[j].pi;out[pi].w.push(mt[j].w);i++;j++}
+    else if(j<m&&(i>=n||L[i][j+1]>=L[i+1][j])){added.push(mt[j].w.replace(/[^\u0600-\u06FF\w]/g,''));j++}
+    else{out[pi].w.push(rw[i]);kept.push(rw[i]);i++}
+  }
+  flush();
+  sub.forEach(x=>{if(x.b&&x.b!==x.a)out[x.pi].n.unshift({k:'سماع',x:'كما سُمع: «'+x.a+'»، ولعل الصواب: «'+x.b+'»'})});
+  const res=out.filter(o=>o.w.length).map(o=>({t:o.t,x:o.w.join(' '),n:o.n}));
+  return res.length?res:[{t:'p',x:raw,n:[]}];
+}
 const tashText=()=>cfg.tash==='full'?'شكّل النص تشكيلًا كاملًا صحيحًا':cfg.tash==='light'?'شكّل ما يُشكل فقط من الكلمات':'لا تشكّل النص';
 let queue=Promise.resolve();
 function processChunk(text,s=cur){
@@ -185,16 +216,13 @@ ${prev||'(بداية التفريغ)'}
 المقطع الجديد:
 ${text}`;
     try{
-      const r=await askJSON(prompt);
-      const paras=(r&&r.paras||[]).filter(p=>p&&p.text);
-      let nb;
-      if(paras.length&&faithful(text,paras.map(p=>p.text).join(' ')))nb=paras.map(p=>({t:p.type==='q'?'q':'p',x:String(p.text),n:(p.notes||[]).filter(n=>n&&n.x).map(n=>({k:String(n.k||'تعليق'),x:String(n.x)}))}));
-      else{
-        /* محاولة ثانية أبسط: تشكيل وترقيم فقط، بلا حواشٍ */
-        let t2='';try{t2=String(await askAI(`${tashText()}، وضع علامات الترقيم وقسّمه فقرات بسطر فارغ بينها. لا تغيّر أي كلمة ولا تحذف ولا تزد ولا تصحح شيئًا ولو كان خطأ. أعد النص وحده دون مقدمة ودون JSON:\n\n${text}`)).trim().replace(/^```\w*\s*|```$/g,'')}catch(e){}
-        if(t2&&faithful(text,t2))nb=t2.split(/\n\s*\n|\n/).map(x=>x.trim()).filter(Boolean).map(x=>({t:'p',x,n:[]}));
-        else nb=[{t:'p',x:text,n:[{k:'تنبيه',x:'عُرض هذا المقطع كما سُمع دون تشكيل، لأن المعالجة غيّرت شيئًا من ألفاظ المتكلم فرُدَّت.'}]}];
+      let paras=[];
+      try{const r=await askJSON(prompt);paras=(r&&r.paras||[]).filter(p=>p&&p.text)}catch(e){logErr('المعالجة','ردّ غير منظم، أُعيد الطلب بصيغة أبسط')}
+      if(!paras.length){
+        const t2=String(await askAI(`${tashText()}، وضع علامات الترقيم وقسّمه فقرات بسطر فارغ بينها. لا تغيّر أي كلمة ولا تحذف ولا تزد ولا تصحح. أعد النص وحده دون مقدمة ودون JSON:\n\n${text}`)).trim().replace(/^```\w*\s*|```$/g,'');
+        paras=t2.split(/\n\s*\n|\n/).map(x=>x.trim()).filter(Boolean).map(x=>({type:'p',text:x,notes:[]}));
       }
+      const nb=mergeKeep(text,paras);
       s.blocks.splice(s.blocks.indexOf(pb),1,...nb);
     }catch(e){pb.t='p';pb.x=text;logErr('المعالجة (حُفظ النص خامًا)',e.message)}
     if(cur===s)renderOut();scrollOut();saveOne(s);
