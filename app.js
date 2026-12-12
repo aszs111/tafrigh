@@ -36,7 +36,7 @@ let S=[],cur=null;
 /* ---------- العرض ---------- */
 function blank(){return{id:uid(),title:'',kind:'محاضرة',speaker:'',date:today(),raw:'',blocks:[],topics:[],keywords:[],summary:'',refs:[],rels:[],created:Date.now(),updated:Date.now()}}
 function newSession(){const s=blank();S.unshift(s);open(s.id);saveOne(s)}
-function open(id){cur=S.find(x=>x.id===id)||null;renderAll();showPane(cur&&cur.src)}
+function open(id){cur=S.find(x=>x.id===id)||null;renderAll();showPane(cur&&cur.src);if(cur&&cur.src==='yt'&&cur.yt&&cur.yt.id&&typeof ytPreview==='function'){$('ytUrl').value='https://youtu.be/'+cur.yt.id;ytPreview()}}
 function renderList(){
   const q=$('search').value.trim();
   const arr=S.filter(s=>!q||(s.title+' '+s.topics.join(' ')+' '+s.speaker).includes(q));
@@ -364,27 +364,61 @@ async function ytPart1(url,a,b,M){
   }
 }
 let ytBusy=false,ytStop=false;
+/* معاينة المقطع: صورته وعنوانه، ويُكتشف الرابط حال لصقه */
+let ytMeta={id:null,title:''};
+async function ytPreview(){
+  const u=$('ytUrl').value.trim(),id=ytId(u);
+  if(!id){$('ytCard').classList.add('hide');ytMeta={id:null,title:''};
+    if(u)$('ytHint').textContent=/\/post\/|\/community/.test(u)?'هذا رابط منشور لا رابط مقطع: افتح المقطع نفسه ثم «مشاركة».':'هذا ليس رابط مقطع يوتيوب.';return null}
+  $('ytHint').textContent='';if(ytMeta.id===id)return id;
+  ytMeta={id,title:''};$('ytCard').classList.remove('hide');$('ytThumb').src='https://i.ytimg.com/vi/'+id+'/mqdefault.jpg';$('ytTitle').textContent='مقطع يوتيوب';
+  const done=cur&&cur.yt&&cur.yt.id===id?cur.yt.done:0;$('ytSub').textContent=done?'فُرِّغ منه حتى الدقيقة '+Math.round(done/60)+' — اضغط لإكمال الباقي':'جاهز للتفريغ';
+  $('ytBtn').textContent=done?'أكمل التفريغ':'فرّغ المقطع';
+  try{const r=await fetch('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent('https://www.youtube.com/watch?v='+id));if(r.ok){const j=await r.json();if(ytMeta.id===id){ytMeta.title=j.title||'';$('ytTitle').textContent=j.title||'مقطع يوتيوب';if(j.author_name)$('ytSub').textContent=j.author_name+' · '+$('ytSub').textContent}}}catch(e){}
+  return id}
+$('ytUrl').addEventListener('input',ytPreview);
+$('ytPaste').addEventListener('click',async()=>{try{const t=await navigator.clipboard.readText();if(t){$('ytUrl').value=t.trim();ytPreview()}}catch(e){$('ytUrl').focus();toast('اضغط مطولًا في الخانة ثم «لصق»')}});
+function ytProgress(a,from,to,txt){$('ytProg').classList.remove('hide');const tot=isFinite(to)?to-from:null;$('ytBar').style.width=tot?Math.min(100,(a-from)/tot*100)+'%':Math.min(95,10+(a-from)/60*3)+'%';$('ytProgT').textContent=txt}
 $('ytBtn').addEventListener('click',async()=>{
   if(ytBusy){ytStop=true;$('ytBtn').textContent='يتوقف…';return}
-  const u=$('ytUrl').value.trim(),id=ytId(u);
-  if(!id){const m=/\/post\/|\/community/.test(u)?'هذا رابط منشور في يوتيوب لا رابط مقطع: افتح المقطع نفسه ثم «مشاركة» ثم «نسخ الرابط»':'هذا ليس رابط مقطع يوتيوب: افتح المقطع ثم «مشاركة» ثم «نسخ الرابط»';setState(m);logErr('يوتيوب',m);return}
+  const id=await ytPreview();
+  if(!id){$('ytHint').textContent=$('ytUrl').value.trim()?$('ytHint').textContent:'الصق رابط المقطع أولًا';$('ytUrl').focus();return}
   if(!cfg.kGemini){logErr('يوتيوب','يحتاج مفتاح Gemini في الإعدادات');return}
   if(rec){toast('أوقف التسجيل أولًا');return}
   if(!cur)newSession();const s=cur;const url='https://www.youtube.com/watch?v='+id;
-  const from=Math.max(0,(+$('ytFrom').value||0)*60),to=(+$('ytTo').value||0)*60||Infinity;
-  ytBusy=true;ytStop=false;$('ytBtn').textContent='إيقاف التفريغ';
-  const W=300;let empty=0;
+  if(!s.title&&ytMeta.title){s.title=ytMeta.title;renderMeta();renderList()}
+  const fromIn=+$('ytFrom').value||0,toIn=+$('ytTo').value||0;
+  const resume=!fromIn&&s.yt&&s.yt.id===id&&s.yt.done?s.yt.done:0;
+  const from=resume||Math.max(0,fromIn*60),to=toIn*60||Infinity;
+  s.yt={id,done:from};saveOne(s);
+  ytBusy=true;ytStop=false;$('ytBtn').textContent='■ إيقاف';
+  const W=300;let empty=0,finished=false;
   for(let a=from;a<to&&!ytStop;a+=W){
-    const b=Math.min(a+W,to);setState(`يوتيوب: الدقائق ${Math.floor(a/60)}–${Math.ceil(b/60)}…`);
+    const b=Math.min(a+W,to);const msg=`يُفرَّغ: الدقائق ${Math.floor(a/60)}–${Math.ceil(b/60)}`;setState(msg);ytProgress(a,from,to,msg+'…');
     try{const t=await ytPart(url,a,b);
-      if(/\[\[انتهى\]\]/.test(t)&&t.replace(/\[\[انتهى\]\]/,'').trim().length<5)break;
-      const clean=t.replace(/\[\[انتهى\]\]/g,'').trim();
-      if(clean){empty=0;s.raw+=(s.raw?' ':'')+clean;if(cur===s){$('raw').textContent=s.raw;$('raw').scrollTop=1e9}queueText(clean,s);saveOne(s)}
-      else if(++empty>=2)break;
+      const end=/\[\[انتهى\]\]/.test(t);const clean=t.replace(/\[\[انتهى\]\]/g,'').trim();
+      if(clean){empty=0;s.raw+=(s.raw?' ':'')+clean;if(cur===s){$('raw').textContent=s.raw;$('raw').scrollTop=1e9}queueText(clean,s)}
+      s.yt.done=b;saveOne(s);
+      if(end&&clean.length<5){finished=true;break}
+      if(!clean&&++empty>=2){finished=true;break}
+      if(b>=to)finished=true;
     }catch(e){logErr('يوتيوب (الدقائق '+Math.floor(a/60)+'–'+Math.ceil(b/60)+')',e.message);break}
   }
-  flushText(s);ytBusy=false;$('ytBtn').textContent='فرّغ من يوتيوب';setState();toast('انتهى تفريغ المقطع');
+  flushText(s);ytBusy=false;setState();
+  const doneMin=Math.round(s.yt.done/60);
+  if(finished){s.yt.done=0;$('ytBar').style.width='100%';$('ytProgT').textContent='اكتمل التفريغ ✓';$('ytBtn').textContent='فرّغ المقطع';$('ytSub').textContent='اكتمل التفريغ';toast('اكتمل تفريغ المقطع')}
+  else{$('ytProgT').textContent='توقف عند الدقيقة '+doneMin+'؛ اضغط «أكمل التفريغ» للمتابعة';$('ytBtn').textContent='أكمل التفريغ'}
+  saveOne(s);
 });
+/* استقبال المشاركة من تطبيق يوتيوب (بعد تثبيت التطبيق) */
+function handleShare(){
+  const q=new URLSearchParams(location.search);const t=[q.get('url'),q.get('text'),q.get('title')].filter(Boolean).join(' ');
+  if(!t)return;history.replaceState(null,'',location.pathname);
+  const m=t.match(/https?:\/\/\S+/);const link=m?m[0]:t;
+  if(!ytId(link)){toast('ما شاركته ليس رابط مقطع يوتيوب');return}
+  newSession();cur.src='yt';saveOne(cur);showPane('yt');$('ytUrl').value=link;ytPreview();
+  $('ytBtn').scrollIntoView({block:'center'});toast('وصل الرابط؛ اضغط «فرّغ المقطع»');
+}
 if(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia&&!/Android|iPhone|iPad/i.test(navigator.userAgent))$('tabBtn').classList.remove('hide');
 $('tabBtn').addEventListener('click',()=>{if(!rec)startRec(true)});
 
@@ -592,7 +626,7 @@ if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceW
 /* ---------- البدء ---------- */
 (async()=>{
   idb=await openDB();
-  S=(await loadAll()).sort((a,b)=>(b.created||0)-(a.created||0));cur=S[0]||null;renderAll();showPane(cur&&cur.src);
+  S=(await loadAll()).sort((a,b)=>(b.created||0)-(a.created||0));cur=S[0]||null;renderAll();showPane(cur&&cur.src);handleShare();
   $('store').textContent=idb?'محفوظ في هذا المتصفح — صدّر نسخة احتياطية من الإعدادات':'محفوظ في هذا المتصفح';
   $('micNote').textContent='';setState();
   if(!cfg.kGemini&&!cfg.kOpenai&&!cfg.kClaude)toast('ابدأ بإدخال مفاتيحك من «الإعدادات»');

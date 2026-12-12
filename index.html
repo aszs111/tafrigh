@@ -137,9 +137,20 @@ textarea#manual{width:100%;min-height:140px;border:1px solid var(--line);border-
      <div style="text-align:end"><button id="manBtn" type="button">عالج النص</button></div>
     </div>
     <div class="pane" data-p="yt">
-     <input id="ytUrl" type="url" dir="ltr" placeholder="رابط مقطع يوتيوب" style="width:100%;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-height:44px;font-size:16px">
-     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:17px;margin-top:8px">من الدقيقة <input id="ytFrom" type="number" min="0" inputmode="numeric" placeholder="0" style="width:70px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);min-height:44px;font-size:16px"> إلى <input id="ytTo" type="number" min="0" inputmode="numeric" placeholder="النهاية" style="width:80px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);min-height:44px;font-size:16px">
-      <button id="ytBtn" type="button">فرّغ من يوتيوب</button></div>
+     <div style="display:flex;gap:6px">
+      <input id="ytUrl" type="url" dir="ltr" placeholder="الصق رابط المقطع هنا" autocomplete="off" style="flex:1;min-width:0;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-height:48px;font-size:16px">
+      <button id="ytPaste" type="button" style="white-space:nowrap">📋 لصق</button>
+     </div>
+     <p id="ytHint" style="margin:6px 0 0;color:var(--mute);font-size:15px">في تطبيق يوتيوب: «مشاركة» ← «تفريغ» مباشرة، أو «نسخ الرابط» ثم «لصق» هنا.</p>
+     <div id="ytCard" class="hide" style="display:flex;gap:10px;align-items:center;margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:8px;background:var(--card)">
+      <img id="ytThumb" alt="" style="width:120px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;flex:none">
+      <div style="min-width:0"><b id="ytTitle" style="display:block;font-size:18px;line-height:1.4;overflow-wrap:anywhere">مقطع يوتيوب</b><small id="ytSub" style="color:var(--mute);font-size:15px"></small></div>
+     </div>
+     <button id="ytBtn" type="button" style="width:100%;margin-top:10px;background:var(--main);color:#fff;border:0;font-size:21px;font-weight:700;min-height:52px">فرّغ المقطع</button>
+     <div id="ytProg" class="hide" style="margin-top:8px"><div style="height:8px;background:var(--main2);border-radius:99px;overflow:hidden"><div id="ytBar" style="height:100%;width:0;background:var(--acc);transition:width .4s"></div></div><small id="ytProgT" style="color:var(--mute);font-size:15px"></small></div>
+     <details style="margin-top:8px;font-size:17px"><summary style="cursor:pointer;color:var(--mute)">تفريغ جزء محدد فقط (اختياري)</summary>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">من الدقيقة <input id="ytFrom" type="number" min="0" inputmode="numeric" placeholder="0" style="width:70px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);min-height:44px;font-size:16px"> إلى <input id="ytTo" type="number" min="0" inputmode="numeric" placeholder="النهاية" style="width:90px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);min-height:44px;font-size:16px"></div>
+     </details>
     </div>
     <div class="bh" style="border-top:1px solid var(--line)"><b>النص الخام</b><span id="rawState">متوقف</span></div>
     <div id="raw"></div>
@@ -271,6 +282,6 @@ dialog p{color:var(--mute);font-size:17px;line-height:1.5;margin:4px 0}
 #fbar button{background:#fff;color:#e8251a;border:0;border-radius:999px;font-weight:700}#fTimer{font-variant-numeric:tabular-nums;font-size:22px}</style>
 <div id="fbar" class="hide" role="status"><span>● يسجّل</span><span id="fTimer">00:00</span><button id="fStop" type="button">إيقاف</button></div>
 
-<script src="app.js?v=src1"></script>
+<script src="app.js?v=yt3"></script>
 </body>
 </html>
