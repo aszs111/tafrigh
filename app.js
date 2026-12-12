@@ -63,7 +63,7 @@ function renderSide(){
   drawGraph();
 }
 function renderMeta(){const s=cur;['title','speaker'].forEach(k=>$(k).value=s?s[k]:'');$('kind').value=s?s.kind:'محاضرة';$('raw').textContent=s?s.raw:''}
-function renderAll(){renderList();renderMeta();renderOut();renderSide();typeof renderSum==='function'&&renderSum()}
+function renderAll(){renderList();renderMeta();renderOut();renderSide();typeof renderSum==='function'&&renderSum();typeof renderFus==='function'&&renderFus()}
 function drawGraph(){
   const svg=$('graph'),W=svg.clientWidth||300,H=260,n=S.length;
   if(!n){svg.innerHTML='';return}
@@ -554,6 +554,48 @@ ${body.slice(0,40000)}`);
 });
 $('smCp').addEventListener('click',async()=>{if(!cur||!cur.digest)return;try{await navigator.clipboard.writeText(cur.digest.replace(/^#+\s*/gm,''));toast('نُسخ الملخص')}catch(e){toast('تعذّر النسخ')}});
 
+
+/* ---------- التحويل من العامية إلى الفصحى (نسخة مستقلة، والأصل باقٍ كما هو) ---------- */
+function renderFus(){const s=cur,box=$('fusBox');if(!s||!s.fusha||!s.fusha.paras||!s.fusha.paras.length){box.classList.add('hide');return}
+  box.classList.remove('hide');$('fusInfo').textContent=s.fusha.dialect?'اللهجة: '+s.fusha.dialect:'';
+  $('fusOut').innerHTML=s.fusha.paras.map(p=>'<p class="kj" data-src="'+esc(p)+'" data-sup="" style="margin:0 0 10px">'+esc(p)+'</p>').join('');justifyAll($('fusOut'))}
+$('fsBtn').addEventListener('click',async()=>{
+  const s=cur;if(!s)return;const src=s.blocks.filter(b=>b.t!=='pend'&&b.t!=='h').map(b=>b.x);
+  if(!src.length){toast('لا نص لتحويله بعد');return}
+  const dia=$('fusDia').value;
+  /* دفعات من نحو 1800 حرف حتى لا ينقطع الرد */
+  const batches=[];let bt=[],n=0;src.forEach(x=>{if(n+x.length>1800&&bt.length){batches.push(bt);bt=[];n=0}bt.push(x);n+=x.length});if(bt.length)batches.push(bt);
+  $('fsBtn').disabled=true;$('fusBox').classList.remove('hide');$('fusOut').textContent='جارٍ التحويل إلى الفصحى…';$('fusBox').scrollIntoView({block:'nearest',behavior:'smooth'});
+  const out=[];let detected='';
+  try{
+    for(let i=0;i<batches.length;i++){
+      $('fsBtn').textContent=`يحوّل ${i+1}/${batches.length}…`;
+      const r=await askJSON(`حوّل هذا الكلام المنطوق من العامية${dia?' (اللهجة '+dia+')':''} إلى عربية فصيحة سليمة.
+- حافظ على المعنى كاملًا وترتيب الأفكار وأسلوب المتكلم وضمائره، دون تلخيص ولا زيادة ولا حذف لأي فكرة أو مثال.
+- الألفاظ العامية تُبدَّل بمقابلها الفصيح الأقرب، والتراكيب العامية تُعاد بتركيب فصيح.
+- الآيات والأحاديث والأشعار والأقوال المنقولة تبقى بلفظها كما هي.
+- ما كان فصيحًا أصلًا يبقى كما هو.
+- ${tashText()}، وضع علامات الترقيم.
+- فقرة مقابل كل فقرة، بالعدد نفسه.
+أعد JSON فقط: {"dialect":"اسم اللهجة التي ظهرت","paras":["...","..."]}
+الفقرات:
+${batches[i].map((x,k)=>(k+1)+'. '+x).join('\n')}`);
+      if(r&&r.dialect&&!detected)detected=String(r.dialect);
+      const ps=(r&&r.paras||[]).map(String).map(x=>x.replace(/^\d+\.\s*/,'')).filter(Boolean);
+      out.push(...(ps.length?ps:batches[i]));
+      s.fusha={dialect:dia||detected,paras:out.slice()};renderFus();
+    }
+    saveOne(s);toast('تم التحويل إلى الفصحى');
+  }catch(e){logErr('الفصحى',e.message);if(out.length){s.fusha={dialect:dia||detected,paras:out};saveOne(s)}renderFus()}
+  $('fsBtn').disabled=false;$('fsBtn').textContent='إلى الفصحى';
+});
+$('fusCp').addEventListener('click',async()=>{const s=cur;if(!s||!s.fusha)return;try{await navigator.clipboard.writeText((s.title?s.title+'\n\n':'')+s.fusha.paras.join('\n\n'));toast('نُسخ النص الفصيح')}catch(e){toast('تعذّر النسخ')}});
+$('fusPdf').addEventListener('click',()=>{const s=cur;if(!s||!s.fusha){toast('حوّل النص إلى الفصحى أولًا');return}
+  const meta=[s.kind,s.speaker,s.date].filter(Boolean).map(esc).join(' · ');
+  $('printArea').innerHTML='<h1>'+esc(s.title||'تفريغ')+'</h1><div class="pm">بالفصحى'+(s.fusha.dialect?' (عن اللهجة '+esc(s.fusha.dialect)+')':'')+' — '+meta+'</div>'+s.fusha.paras.map(p=>'<p>'+esc(p)+'</p>').join('');
+  const old=document.title;document.title=(s.title||'تفريغ')+' - بالفصحى';toast('اختر «حفظ بتنسيق PDF» في نافذة الطباعة');
+  setTimeout(()=>{try{window.print()}catch(e){toast('تعذّر فتح الطباعة')}document.title=old},400)});
+
 /* ---------- التصدير إلى PDF (بالطباعة: «حفظ بتنسيق PDF») ---------- */
 function exportPDF(withNotes){
   const s=cur;if(!s||!s.blocks.some(b=>b.t!=='pend')){toast('لا نص للتصدير بعد');return}
@@ -609,12 +651,12 @@ function justify(el){
   el.innerHTML=lines.map(l=>l.last?'<span class="ln last">'+esc(l.w.join(' '))+sup+'</span>':'<span class="ln">'+esc(fillLine(l.w,W-l.lw,tw))+'</span>').join('');
 }
 function justifyAll(root){(root||document).querySelectorAll('.kj').forEach(justify)}
-let jT=null;const rejust=()=>{clearTimeout(jT);jT=setTimeout(()=>{justifyAll($('out'));justifyAll($('sumOut'))},120)};
+let jT=null;const rejust=()=>{clearTimeout(jT);jT=setTimeout(()=>{justifyAll($('out'));justifyAll($('sumOut'));justifyAll($('fusOut'))},120)};
 new ResizeObserver(rejust).observe($('out'));
 document.fonts&&document.fonts.ready.then(rejust);
 function applyView(){document.documentElement.style.setProperty('--fs',VIEW.fs+'px');document.querySelectorAll('.fsVal').forEach(e=>e.textContent=Math.round(VIEW.fs/24*100)+'%');$('kashBtn').textContent=VIEW.kash?'الكشيدة: مفعّلة':'الكشيدة: موقفة';rejust()}
 /* أزرار التكبير والتصغير: في أعلى كل مربع وتبقى ظاهرة أثناء النزول، مع إبقاء موضع القراءة */
-function zoomBy(d,btn){const box=btn.closest('.box'),ref=box&&box.querySelector('#out,#sumOut');const r0=ref?ref.getBoundingClientRect().top:0;const top=-r0,h0=ref?ref.scrollHeight:1;
+function zoomBy(d,btn){const box=btn.closest('.box'),ref=box&&box.querySelector('#out,#sumOut,#fusOut');const r0=ref?ref.getBoundingClientRect().top:0;const top=-r0,h0=ref?ref.scrollHeight:1;
   VIEW.fs=Math.max(16,Math.min(48,VIEW.fs+d));saveView();applyView();
   if(ref&&top>0)setTimeout(()=>{const h1=ref.scrollHeight;const y=ref.getBoundingClientRect().top+scrollY+top*(h1/h0);scrollTo({top:y,behavior:'instant'})},160)}
 document.addEventListener('click',e=>{const u=e.target.closest('.fsUp'),d=e.target.closest('.fsDn');if(u)zoomBy(2,u);else if(d)zoomBy(-2,d)});

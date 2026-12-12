@@ -158,10 +158,19 @@ textarea#manual{width:100%;min-height:140px;border:1px solid var(--line);border-
    </div>
    <div class="box">
     <div class="bh"><b>نص المتكلم (الأصل) وحواشيه</b>
-     <div class="tools"><button id="ntBtn" type="button" aria-pressed="true">الحواشي: ظاهرة</button><button id="reBtn" type="button">أعد المعالجة</button><button id="anBtn" type="button">حلّل واربط</button><button id="smBtn" type="button">لخّص</button><button id="pdfN" type="button">PDF بالحواشي</button><button id="pdf0" type="button">PDF بدون حواشٍ</button><button id="cpBtn" type="button">نسخ</button><button id="dlBtn" type="button">حذف</button></div>
+     <div class="tools"><button id="ntBtn" type="button" aria-pressed="true">الحواشي: ظاهرة</button><button id="reBtn" type="button">أعد المعالجة</button><button id="anBtn" type="button">حلّل واربط</button><button id="smBtn" type="button">لخّص</button><button id="fsBtn" type="button">إلى الفصحى</button><button id="pdfN" type="button">PDF بالحواشي</button><button id="pdf0" type="button">PDF بدون حواشٍ</button><button id="cpBtn" type="button">نسخ</button><button id="dlBtn" type="button">حذف</button></div>
     </div>
     <div class="zoom"><button class="fsDn" type="button" aria-label="تصغير الخط">ا−</button><span class="fsVal">100%</span><button class="fsUp" type="button" aria-label="تكبير الخط">ا+</button><button id="kashBtn" type="button">الكشيدة: مفعّلة</button></div>
     <div id="out"><div class="empty">اضغط «ابدأ التسجيل» أو الصق نصًا؛ يظهر هنا كلام المتكلم بحروفه مشكولًا مرقّمًا، وكل تعليق في الحاشية.</div></div>
+   </div>
+   <div class="box hide" id="fusBox">
+    <div class="bh"><b>النص بالفصحى</b><div class="tools">
+     <select id="fusDia" aria-label="اللهجة" style="padding:4px 8px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-height:44px;font-size:17px">
+      <option value="">اللهجة: تلقائي</option><option>مصرية</option><option>شامية</option><option>خليجية ونجدية</option><option>يمنية</option><option>عراقية</option><option>سودانية</option><option>مغربية</option><option>جزائرية</option><option>تونسية</option><option>ليبية</option><option>حجازية</option>
+     </select>
+     <button id="fusCp" type="button">نسخ</button><button id="fusPdf" type="button">PDF الفصحى</button></div></div>
+    <div class="zoom"><button class="fsDn" type="button" aria-label="تصغير الخط">ا−</button><span class="fsVal">100%</span><button class="fsUp" type="button" aria-label="تكبير الخط">ا+</button><small id="fusInfo" style="color:var(--mute);font-size:15px"></small></div>
+    <div id="fusOut" style="padding:12px 18px;font-size:calc(var(--fs,24px) * .95);line-height:2;overflow-wrap:anywhere;overflow-x:hidden"></div>
    </div>
    <div class="box hide" id="sumBox">
     <div class="bh"><b>الملخص</b><div class="tools"><label style="font-size:17px;display:flex;align-items:center;gap:6px"><input type="checkbox" id="sumPdf" checked> مع الملخص في PDF</label><button id="smCp" type="button">نسخ الملخص</button><button id="smPdf" type="button">PDF الملخص</button></div></div>
@@ -281,6 +290,6 @@ dialog p{color:var(--mute);font-size:17px;line-height:1.5;margin:4px 0}
 #fbar button{background:#fff;color:#e8251a;border:0;border-radius:999px;font-weight:700}#fTimer{font-variant-numeric:tabular-nums;font-size:22px}</style>
 <div id="fbar" class="hide" role="status"><span>● يسجّل</span><span id="fTimer">00:00</span><button id="fStop" type="button">إيقاف</button></div>
 
-<script src="app.js?v=yt5"></script>
+<script src="app.js?v=fus1"></script>
 </body>
 </html>
