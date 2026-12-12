@@ -151,7 +151,7 @@ dialog input:not([type=file]){width:100%;padding:6px 10px;border-radius:10px;bor
 .fileBtn{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 14px;min-height:44px;cursor:pointer;background:var(--card)}
 dialog select{width:100%;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);min-height:44px}
 dialog p{color:var(--mute);font-size:17px;line-height:1.5;margin:4px 0}
-#toast{position:fixed;bottom:16px;inset-inline:16px;margin:auto;max-width:520px;background:var(--main);color:#fff;padding:10px 16px;border-radius:12px;text-align:center;opacity:0;pointer-events:none;transition:opacity .3s}
+#toast{position:fixed;bottom:80px;inset-inline:16px;margin:auto;max-width:520px;background:var(--main);color:#fff;padding:10px 16px;border-radius:12px;text-align:center;opacity:0;pointer-events:none;transition:opacity .3s}
 #toast.show{opacity:1}
 </style>
 <dialog id="dlg">
@@ -168,6 +168,7 @@ dialog p{color:var(--mute);font-size:17px;line-height:1.5;margin:4px 0}
   <option value="chatgpt">ChatGPT</option>
   <option value="gemini">Gemini</option>
  </select>
+ <p id="keyHint" style="color:#c0392b"></p>
  <label for="kGemini">مفتاح Gemini</label><input id="kGemini" type="password" autocomplete="off" dir="ltr">
  <label for="kOpenai">مفتاح OpenAI</label><input id="kOpenai" type="password" autocomplete="off" dir="ltr">
  <label for="kClaude">مفتاح Claude (Anthropic)</label><input id="kClaude" type="password" autocomplete="off" dir="ltr">
@@ -189,6 +190,9 @@ dialog p{color:var(--mute);font-size:17px;line-height:1.5;margin:4px 0}
  <div style="text-align:end;margin-top:12px"><button id="dlgClose" type="button">حفظ</button></div>
 </dialog>
 <div id="toast" role="status"></div>
+<style>#fbar{position:fixed;bottom:16px;inset-inline-start:16px;z-index:5;display:flex;gap:10px;align-items:center;background:#e8251a;color:#fff;border-radius:999px;padding:6px 8px 6px 16px;box-shadow:0 4px 16px #0004}
+#fbar button{background:#fff;color:#e8251a;border:0;border-radius:999px;font-weight:700}#fTimer{font-variant-numeric:tabular-nums;font-size:22px}</style>
+<div id="fbar" class="hide" role="status"><span>● يسجّل</span><span id="fTimer">00:00</span><button id="fStop" type="button">إيقاف</button></div>
 
 <script src="app.js"></script>
 </body>

@@ -97,7 +97,11 @@ async function jfetch(url,opt,tries=4){
 const errs=[];
 function logErr(where,msg){const d=new Date();errs.unshift(String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+' — '+where+': '+msg);
   $('errBox').classList.remove('hide');$('errN').textContent=errs.length;$('errList').innerHTML=errs.slice(0,30).map(e=>'<li>'+esc(e)+'</li>').join('');toast(where+': '+msg.slice(0,80))}
-function needKey(k,name){if(!cfg[k]){toast('أدخل مفتاح '+name+' من الإعدادات');$('setBtn').click();throw new Error('nokey')}return cfg[k]}
+/* لا تُفتح الإعدادات وحدها أثناء العمل: يُذكر الخطأ في السجل فقط */
+function needKey(k,name){if(!cfg[k])throw new Error('لا يوجد مفتاح '+name+' في الإعدادات');return cfg[k]}
+/* نموذج المعالجة: المختار إن كان له مفتاح، وإلا أول نموذج له مفتاح */
+const AIKEY={claude:'kClaude',chatgpt:'kOpenai',gemini:'kGemini'};
+function pickAI(){if(cfg[AIKEY[cfg.ai]])return cfg.ai;return['gemini','claude','chatgpt'].find(a=>cfg[AIKEY[a]])||cfg.ai}
 function parseJSON(t){t=String(t||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/```$/,'');const a=t.indexOf('{'),b=t.lastIndexOf('}');return JSON.parse(a>=0?t.slice(a,b+1):t)}
 
 /* ---------- محركات التفريغ: صوت ← نص ---------- */
@@ -112,7 +116,7 @@ async function transcribe(blob){
     return((j.candidates||[])[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim();
   }
   const url=e==='server'?cfg.srvUrl:'https://api.openai.com/v1/audio/transcriptions';
-  if(!url){toast('أدخل عنوان السيرفر من الإعدادات');throw new Error('nourl')}
+  if(!url)throw new Error('لا يوجد عنوان سيرفر في الإعدادات')
   const fd=new FormData();const ext=/mp4|m4a/.test(blob.type)?'m4a':/wav/.test(blob.type)?'wav':/ogg/.test(blob.type)?'ogg':'webm';
   fd.append('file',blob,'chunk.'+ext);fd.append('model',e==='server'?(cfg.mWhisper||'whisper-1'):cfg.mWhisper);fd.append('language','ar');fd.append('response_format','json');
   const h={};if(e==='whisper')h.Authorization='Bearer '+needKey('kOpenai','OpenAI');else if(cfg.kOpenai&&e==='server'&&/openai\.com/.test(url))h.Authorization='Bearer '+cfg.kOpenai;
@@ -122,7 +126,7 @@ async function transcribe(blob){
 
 /* ---------- نماذج المعالجة ---------- */
 async function askAI(prompt){
-  const a=cfg.ai;
+  const a=pickAI();
   if(a==='claude'){
     const j=await jfetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':needKey('kClaude','Claude'),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
       body:JSON.stringify({model:cfg.mClaude,max_tokens:8000,messages:[{role:'user',content:prompt}]})});
@@ -177,7 +181,7 @@ ${text}`;
       if(paras.length&&faithful(text,paras.map(p=>p.text).join(' ')))nb=paras.map(p=>({t:p.type==='q'?'q':'p',x:String(p.text),n:(p.notes||[]).filter(n=>n&&n.x).map(n=>({k:String(n.k||'تعليق'),x:String(n.x)}))}));
       else nb=[{t:'p',x:text,n:[{k:'تنبيه',x:'عُرض هذا المقطع كما سُمع دون تشكيل، لأن المعالجة غيّرت شيئًا من ألفاظ المتكلم فرُدَّت.'}]}];
       s.blocks.splice(s.blocks.indexOf(pb),1,...nb);
-    }catch(e){pb.t='p';pb.x=text;if(e.message!=='nokey')logErr('المعالجة (حُفظ النص خامًا)',e.message)}
+    }catch(e){pb.t='p';pb.x=text;logErr('المعالجة (حُفظ النص خامًا)',e.message)}
     if(cur===s)renderOut();scrollOut();saveOne(s);
   });
 }
@@ -188,7 +192,7 @@ async function analyze(){
   const s=cur;if(!s)return;
   const body=s.blocks.filter(b=>b.t!=='pend').map(b=>b.x).join('\n');
   if(!body.trim()){toast('لا نص للتحليل بعد');return}
-  $('anBtn').disabled=true;$('anBtn').textContent='يحلّل…';
+  $('anBtn').disabled=true;$('anBtn').textContent='يحلّل…';$('summary').textContent='جارٍ التحليل والربط…';$('summary').scrollIntoView({block:'nearest',behavior:'smooth'});
   try{
     const others=S.filter(x=>x.id!==s.id&&x.topics.length).map(x=>({id:x.id,title:x.title,topics:x.topics,summary:x.summary}));
     const a=await askJSON(`حلّل هذا التفريغ العربي (${s.kind}). أعد JSON فقط بالشكل:
@@ -200,18 +204,18 @@ ${body.slice(0,20000)}`);
     if(!s.title&&a.title)s.title=a.title;
     s.summary=a.summary||'';s.topics=a.topics||[];s.keywords=a.keywords||[];
     s.rels=(a.rels||[]).filter(r=>S.some(x=>x.id===r.id&&x.id!==s.id));
-    const refs=await turathRefs(s.keywords);
-    (a.books||[]).forEach(b=>refs.push({src:'اقتراح',book:b.book+(b.author?' — '+b.author:''),snip:b.why||'',url:''}));
-    s.refs=refs;
-    renderAll();saveOne(s);toast('تم التحليل والربط');
-  }catch(e){if(e.message!=='nokey')logErr('التحليل',e.message)}
+    const sug=(a.books||[]).map(b=>({src:'اقتراح',book:b.book+(b.author?' — '+b.author:''),snip:b.why||'',url:''}));
+    s.refs=sug;renderAll();saveOne(s);toast('تم التحليل والربط');
+    const tr=await turathRefs(s.keywords);if(tr.length){s.refs=tr.concat(sug);if(cur===s)renderSide();saveOne(s)}
+  }catch(e){logErr('التحليل',e.message);renderSide()}
   $('anBtn').disabled=false;$('anBtn').textContent='حلّل واربط';
 }
 /* البحث في تراث عبر واجهته العامة إن سمحت؛ وإلا يبقى الاقتراح وحده */
 async function turathRefs(kw){
   const out=[];if(!kw||!kw.length)return out;
   try{
-    const j=await jfetch('https://api.turath.io/search?q='+encodeURIComponent(kw[0])+'&ver=3',{});
+    const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),8000);
+    const j=await jfetch('https://api.turath.io/search?q='+encodeURIComponent(kw[0])+'&ver=3',{signal:ac.signal},0);clearTimeout(tm);
     const arr=j.data||j.results||[];
     arr.slice(0,5).forEach(h=>{let m=h.meta;if(typeof m==='string'){try{m=JSON.parse(m)}catch(e){m={}}}m=m||{};
       out.push({src:'تراث',book:(m.book_name||'')+(m.author_name?' — '+m.author_name:''),snip:String(h.snip||h.text||'').replace(/<[^>]+>/g,'').slice(0,110),url:h.book_id?`https://app.turath.io/book/${h.book_id}?page=${m.page_id||''}`:''})});
@@ -233,7 +237,7 @@ function sendAudio(blob,s){
   inflight++;setState();
   sttQ=sttQ.then(async()=>{
     try{const t=await transcribe(blob);if(t){s.raw+=(s.raw?' ':'')+t;if(cur===s){$('raw').textContent=s.raw;$('raw').scrollTop=1e9}queueText(t,s)}}
-    catch(e){if(!/nokey|nourl/.test(e.message)){failed.push({blob,s});logErr('التفريغ',e.message)}}
+    catch(e){failed.push({blob,s});logErr('التفريغ',e.message)}
     inflight--;setState();updRetry();
     if(!rec&&!inflight)flushText(s);
   });
@@ -254,7 +258,7 @@ async function startRec(){
   if(!cur)newSession();
   const s=cur;rec=true;secs=0;
   $('recBtn').classList.add('on');$('recLbl').textContent='إيقاف';
-  tick=setInterval(()=>{secs++;$('timer').textContent=fmt(secs)},1000);
+  tick=setInterval(()=>{secs++;$('timer').textContent=fmt(secs);$('fTimer').textContent=fmt(secs)},1000);$('fbar').classList.remove('hide');$('fTimer').textContent='00:00';
   startSegment(s);
   segT=setInterval(()=>{if(mr&&mr.state==='recording')mr.stop()},cfg.every*1000);
   setState();
@@ -263,7 +267,7 @@ function stopRec(){
   rec=false;clearInterval(tick);clearInterval(segT);
   if(mr&&mr.state==='recording')mr.stop();
   setTimeout(()=>{stream&&stream.getTracks().forEach(t=>t.stop());stream=null},300);
-  $('recBtn').classList.remove('on');$('recLbl').textContent='ابدأ التسجيل';setState();queueSave();
+  $('recBtn').classList.remove('on');$('recLbl').textContent='ابدأ التسجيل';$('fbar').classList.add('hide');setState();queueSave();
 }
 $('retryBtn').addEventListener('click',()=>{const f=failed;failed=[];updRetry();f.forEach(x=>sendAudio(x.blob,x.s))});
 
@@ -298,6 +302,7 @@ $('audFile').addEventListener('change',async e=>{
 
 /* ---------- الأحداث ---------- */
 $('recBtn').addEventListener('click',()=>rec?stopRec():startRec());
+$('fStop').addEventListener('click',()=>{if(rec)stopRec()});
 $('newBtn').addEventListener('click',()=>{if(rec){toast('أوقف التسجيل أولًا');return}newSession()});
 $('list').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b&&!rec)open(b.dataset.id)});
 $('rel').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b&&!rec)open(b.dataset.id)});
@@ -315,7 +320,9 @@ $('cpBtn').addEventListener('click',async()=>{if(!cur)return;const notes=[];cons
 let delArm=0;
 $('dlBtn').addEventListener('click',()=>{if(!cur||rec)return;if(Date.now()-delArm>3000){delArm=Date.now();toast('اضغط «حذف» مرة أخرى للتأكيد');return}
   const id=cur.id;S=S.filter(x=>x.id!==id);S.forEach(x=>{const n=(x.rels||[]).length;x.rels=(x.rels||[]).filter(r=>r.id!==id);if(x.rels.length!==n)saveOne(x)});delOne(id);cur=S[0]||null;renderAll();toast('حُذف التفريغ')});
-$('setBtn').addEventListener('click',()=>{FIELDS.forEach(f=>{$(f).value=String(cfg[f]??'')});$('dlg').showModal()});
+$('setBtn').addEventListener('click',()=>{FIELDS.forEach(f=>{$(f).value=String(cfg[f]??'')});keyHint();$('dlg').showModal()});
+function keyHint(){const a=$('ai').value,e=$('engine').value;const m=[];if(!$(AIKEY[a]).value.trim())m.push('نموذج المعالجة المختار ليس له مفتاح؛ سيُستعمل نموذج آخر له مفتاح.');if(e==='gemini'&&!$('kGemini').value.trim()||e==='whisper'&&!$('kOpenai').value.trim()||e==='server'&&!$('srvUrl').value.trim())m.push('محرك التفريغ المختار ينقصه مفتاحه أو عنوانه.');$('keyHint').textContent=m.join(' ')}
+['ai','engine','kGemini','kOpenai','kClaude','srvUrl'].forEach(id=>$(id).addEventListener('input',keyHint));
 $('dlgClose').addEventListener('click',()=>{FIELDS.forEach(f=>{cfg[f]=$(f).value.trim()});cfg.every=+cfg.every||10;saveCfg();$('dlg').close();toast('حُفظت الإعدادات')});
 $('expBtn').addEventListener('click',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'tafrigh',v:1,sessions:S},null,1)],{type:'application/json'}));a.download='tafrigh-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)});
 $('impFile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
