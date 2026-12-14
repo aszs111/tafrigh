@@ -706,7 +706,7 @@ $('fileGo').addEventListener('click',async()=>{
 });
 
 /* ---------- قابلية التثبيت ---------- */
-const APPV='2026-12-12.14';
+const APPV='2026-12-14.1';
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
   /* إذا وصل إصدار جديد من عامل الخدمة تُعاد الصفحة مرة واحدة لتظهر النسخة الجديدة */
