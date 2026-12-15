@@ -672,7 +672,7 @@ document.addEventListener('click',e=>{const up=e.target.closest('.goTop'),dn=e.t
   const box=(up||dn).closest('.box');if(!box){scrollTo({top:up?0:document.documentElement.scrollHeight,behavior:'instant'});return}
   const r=box.getBoundingClientRect();
   if(up)scrollTo({top:Math.max(0,r.top+scrollY-8),behavior:'instant'});
-  else scrollTo({top:Math.max(0,r.bottom+scrollY-innerHeight+8),behavior:'instant'})});else if(e.target.closest('.goBot'))scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'})});
+  else scrollTo({top:Math.max(0,r.bottom+scrollY-innerHeight+8),behavior:'instant'})});
 applyView();
 
 
