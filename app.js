@@ -667,8 +667,12 @@ function zoomBy(d,btn){const box=btn.closest('.box'),ref=box&&box.querySelector(
   VIEW.fs=Math.max(16,Math.min(48,VIEW.fs+d));saveView();applyView();
   if(ref&&top>0)setTimeout(()=>{const h1=ref.scrollHeight;const y=ref.getBoundingClientRect().top+scrollY+top*(h1/h0);scrollTo({top:y,behavior:'instant'})},160)}
 document.addEventListener('click',e=>{const u=e.target.closest('.fsUp'),d=e.target.closest('.fsDn');if(u)zoomBy(2,u);else if(d)zoomBy(-2,d)});
-/* سهما الانتقال إلى أعلى الصفحة وأسفلها */
-document.addEventListener('click',e=>{if(e.target.closest('.goTop'))scrollTo({top:0,behavior:'instant'});else if(e.target.closest('.goBot'))scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'})});
+/* سهما الانتقال: ↑ إلى رأس المربع (أزراره)، و↓ إلى آخر نصه */
+document.addEventListener('click',e=>{const up=e.target.closest('.goTop'),dn=e.target.closest('.goBot');if(!up&&!dn)return;
+  const box=(up||dn).closest('.box');if(!box){scrollTo({top:up?0:document.documentElement.scrollHeight,behavior:'instant'});return}
+  const r=box.getBoundingClientRect();
+  if(up)scrollTo({top:Math.max(0,r.top+scrollY-8),behavior:'instant'});
+  else scrollTo({top:Math.max(0,r.bottom+scrollY-innerHeight+8),behavior:'instant'})});else if(e.target.closest('.goBot'))scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'})});
 applyView();
 
 
@@ -707,7 +711,7 @@ $('fileGo').addEventListener('click',async()=>{
 });
 
 /* ---------- قابلية التثبيت ---------- */
-const APPV='2026-12-15.1';
+const APPV='2026-12-15.2';
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
   /* إذا وصل إصدار جديد من عامل الخدمة تُعاد الصفحة مرة واحدة لتظهر النسخة الجديدة */
