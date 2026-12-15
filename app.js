@@ -630,7 +630,7 @@ $('pdf0').addEventListener('click',()=>exportPDF(false));
 /* ---------- الضبط الكامل بالكشيدة وحجم الخط ---------- */
 /* يُقسَّم كل فقرة إلى أسطر بقياس عرض الكلمات، ثم يُملأ نقص كل سطر بالتطويل (ـ) بين الحروف المتصلة،
    ويُترك ما بقي للمسافات، فيستوي السطر على حافتيه. النص المحفوظ والمنسوخ يبقى بلا تطويل. */
-const VIEW=(()=>{try{return Object.assign({fs:24,kash:true},JSON.parse(localStorage.getItem('tafrigh-view'))||{})}catch(e){return{fs:24,kash:true}}})();
+const VIEW=(()=>{let v={fs:24};try{v=Object.assign(v,JSON.parse(localStorage.getItem('tafrigh-view'))||{})}catch(e){}v.kash=true;return v})();/* الكشيدة مفعّلة دائمًا */
 const saveView=()=>{try{localStorage.setItem('tafrigh-view',JSON.stringify(VIEW))}catch(e){}};
 const cv=document.createElement('canvas').getContext('2d');
 const DUAL='بتثجحخسشصضطظعغفقكلمنهيئـ';
@@ -661,13 +661,14 @@ function justifyAll(root){(root||document).querySelectorAll('.kj').forEach(justi
 let jT=null;const rejust=()=>{clearTimeout(jT);jT=setTimeout(()=>{justifyAll($('out'));justifyAll($('sumOut'));justifyAll($('fusOut'))},120)};
 new ResizeObserver(rejust).observe($('out'));
 document.fonts&&document.fonts.ready.then(rejust);
-function applyView(){document.documentElement.style.setProperty('--fs',VIEW.fs+'px');document.querySelectorAll('.fsVal').forEach(e=>e.textContent=Math.round(VIEW.fs/24*100)+'%');$('kashBtn').textContent=VIEW.kash?'الكشيدة: مفعّلة':'الكشيدة: موقفة';rejust()}
+function applyView(){document.documentElement.style.setProperty('--fs',VIEW.fs+'px');document.querySelectorAll('.fsVal').forEach(e=>e.textContent=Math.round(VIEW.fs/24*100)+'%');rejust()}
 /* أزرار التكبير والتصغير: في أعلى كل مربع وتبقى ظاهرة أثناء النزول، مع إبقاء موضع القراءة */
 function zoomBy(d,btn){const box=btn.closest('.box'),ref=box&&box.querySelector('#out,#sumOut,#fusOut');const r0=ref?ref.getBoundingClientRect().top:0;const top=-r0,h0=ref?ref.scrollHeight:1;
   VIEW.fs=Math.max(16,Math.min(48,VIEW.fs+d));saveView();applyView();
   if(ref&&top>0)setTimeout(()=>{const h1=ref.scrollHeight;const y=ref.getBoundingClientRect().top+scrollY+top*(h1/h0);scrollTo({top:y,behavior:'instant'})},160)}
 document.addEventListener('click',e=>{const u=e.target.closest('.fsUp'),d=e.target.closest('.fsDn');if(u)zoomBy(2,u);else if(d)zoomBy(-2,d)});
-$('kashBtn').addEventListener('click',()=>{VIEW.kash=!VIEW.kash;saveView();applyView()});
+/* سهما الانتقال إلى أعلى الصفحة وأسفلها */
+document.addEventListener('click',e=>{if(e.target.closest('.goTop'))scrollTo({top:0,behavior:'instant'});else if(e.target.closest('.goBot'))scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'})});
 applyView();
 
 
@@ -706,7 +707,7 @@ $('fileGo').addEventListener('click',async()=>{
 });
 
 /* ---------- قابلية التثبيت ---------- */
-const APPV='2026-12-14.2';
+const APPV='2026-12-15.1';
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
   /* إذا وصل إصدار جديد من عامل الخدمة تُعاد الصفحة مرة واحدة لتظهر النسخة الجديدة */
