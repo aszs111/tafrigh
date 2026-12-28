@@ -7,14 +7,14 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 
 /* ---------- الإعدادات ---------- */
-const DEF={engine:'gemini',ai:'claude',every:10,tash:'full',kGemini:'',kOpenai:'',kClaude:'',srvUrl:'',
+const DEF={engine:'gemini',ai:'claude',every:10,tash:'full',kGemini:'',kOpenai:'',kClaude:'',srvUrl:'',dia:'ar',
   mGeminiStt:'gemini-3.8-flash',mWhisper:'whisper-1',mClaude:'claude-sonnet-5-5',mGpt:'gpt-4o',mGemini:'gemini-3.8-flash'};
 let cfg={...DEF};try{Object.assign(cfg,JSON.parse(localStorage.getItem('tafrigh-cfg'))||{})}catch(e){}
 /* ترقية أسماء النماذج القديمة المحفوظة */
 ['mGeminiStt','mGemini'].forEach(k=>{if(/^gemini-2\.5/.test(cfg[k]||''))cfg[k]=DEF[k]});
 const saveCfg=()=>{try{localStorage.setItem('tafrigh-cfg',JSON.stringify(cfg))}catch(e){}};
 saveCfg();
-const FIELDS=['engine','ai','every','tash','kGemini','kOpenai','kClaude','srvUrl','mGeminiStt','mWhisper','mClaude','mGpt','mGemini'];
+const FIELDS=['engine','dia','ai','every','tash','kGemini','kOpenai','kClaude','srvUrl','mGeminiStt','mWhisper','mClaude','mGpt','mGemini'];
 
 /* ---------- التخزين (IndexedDB مع احتياط localStorage) ---------- */
 let idb=null;
@@ -128,8 +128,23 @@ async function withLite(k,fn){try{return await fn(gm(k))}catch(e){if(e.quota&&gm
 
 /* ---------- محركات التفريغ: صوت ← نص ---------- */
 const STT_PROMPT='فرّغ هذا المقطع الصوتي العربي تفريغًا حرفيًا كما نُطق، دون تشكيل ولا تصحيح ولا زيادة ولا حذف ولا تعليق. إن لم يكن فيه كلام فأعد نصًا فارغًا. أعد النص وحده.';
+/* محرك الجهاز (tinyasr): يعمل في عامل خلفي، ويُنزَّل نموذجه مرة واحدة ثم يبقى في المتصفح */
+let dev=null,devId=0;const devWait=new Map();
+function devAsk(msg){
+  if(!dev){
+    dev=new Worker('engine/worker.js');
+    const drop=why=>{dev&&dev.terminate();dev=null;devWait.forEach(w=>w.rej(new Error(why)));devWait.clear()};
+    dev.onerror=e=>{e.preventDefault&&e.preventDefault();drop('توقف محرك الجهاز؛ أعد المحاولة')};
+    dev.onmessage=({data:m})=>{
+      if(m.type==='progress'){const p='يُنزَّل محرك الجهاز: '+(m.t?Math.min(100,Math.round(m.n/m.t*100))+'%':Math.round(m.n/1048576)+' م.ب');$('devState').textContent=p;setState(m.t&&m.n>=m.t?'يُجهَّز محرك الجهاز…':p);return}
+      const w=devWait.get(m.id);devWait.delete(m.id);if(!w)return;
+      if(m.type==='done'){$('devState').textContent='المحرك جاهز ومحفوظ على جهازك ✓';w.res(m.text)}else{$('devState').textContent=m.error;w.rej(new Error(m.error))}};
+  }
+  return new Promise((res,rej)=>{const id=++devId;devWait.set(id,{res,rej});dev.postMessage({id,...msg},msg.pcm?[msg.pcm.buffer]:[])});
+}
 async function transcribe(blob){
   const e=cfg.engine;
+  if(e==='device'){const pcm=(await toPCM(blob)).slice();return devAsk({pcm,lang:cfg.dia||'ar'})}
   if(e==='gemini'){
     const key=needKey('kGemini','Gemini');
     if(!/wav|mpeg|mp3|ogg|aac|flac/.test(blob.type)){try{blob=(await fileToChunks(blob,3600))[0]}catch(err){}}
@@ -201,9 +216,13 @@ function mergeKeep(raw,paras){
   return res.length?res:[{t:'p',x:raw,n:[]}];
 }
 const tashText=()=>cfg.tash==='full'?'شكّل النص تشكيلًا كاملًا صحيحًا':cfg.tash==='light'?'شكّل ما يُشكل فقط من الكلمات':'لا تشكّل النص';
-let queue=Promise.resolve();
+let queue=Promise.resolve(),noAiTold=false;
 function processChunk(text,s=cur){
   if(!s||!text.trim())return;
+  /* محرك الجهاز يعمل بلا أي مفتاح: يُحفظ النص كما سُمع دون تشكيل ولا حواشٍ */
+  if(cfg.engine==='device'&&!cfg[AIKEY[pickAI()]]){
+    queue=queue.then(()=>{s.blocks.push({t:'p',x:text.trim(),n:[]});if(cur===s)renderOut();scrollOut();saveOne(s);
+      if(!noAiTold){noAiTold=true;toast('حُفظ النص دون تشكيل؛ أضف مفتاح نموذج معالجة للتشكيل والحواشي')}});return}
   const pb={t:'pend',x:'… جارٍ المعالجة: '+text.slice(0,60)};s.blocks.push(pb);if(cur===s)renderOut();scrollOut();
   queue=queue.then(async()=>{
     const prev=s.blocks.filter(b=>b!==pb&&b.t!=='pend').slice(-2).map(b=>b.x).join('\n');
@@ -294,13 +313,25 @@ function sendAudio(blob,s){
   });
 }
 function updRetry(){$('retryBtn').classList.toggle('hide',!failed.length);$('retryBtn').textContent='أعد تفريغ المقاطع الفاشلة ('+failed.length+')'}
-function setState(msg){note=typeof msg==='string'?msg:'';$('rawState').textContent=note||(rec?`يسجّل — يُرسل كل ${cfg.every} ثوانٍ${inflight?' · في الطريق: '+inflight:''}`:(inflight?'يُفرّغ المقاطع الباقية: '+inflight:'متوقف'))}
+function setState(msg){note=typeof msg==='string'?msg:'';$('rawState').textContent=note||(rec?`يسجّل — ${cfg.engine==='device'?'يُفرَّغ على جهازك':'يُرسل'} كل ${cfg.every} ثوانٍ${inflight?(cfg.engine==='device'?' · في الانتظار: ':' · في الطريق: ')+inflight:''}`:(inflight?'يُفرّغ المقاطع الباقية: '+inflight:'متوقف'))}
 function startSegment(s){
   const mime=pickMime();const chunks=[];
   mr=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
   mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
   mr.onstop=()=>{sendAudio(new Blob(chunks,{type:mr&&mr.mimeType||mime||'audio/webm'}),s);if(rec)startSegment(s)};
   mr.start();
+}
+/* محرك الجهاز: يُقطع المقطع عند أول سكتة بعد مدته، وبحد أقصى 8 ثوانٍ زيادة */
+let pauseCtx=null;
+function cutAtPause(){
+  let an=null;const buf=new Float32Array(2048);
+  try{pauseCtx=new (window.AudioContext||window.webkitAudioContext)();an=pauseCtx.createAnalyser();an.fftSize=2048;pauseCtx.createMediaStreamSource(stream).connect(an)}catch(e){an=null}
+  let t0=Date.now(),loud=0,quiet=0;
+  segT=setInterval(()=>{
+    if(an){an.getFloatTimeDomainData(buf);let e=0;for(const v of buf)e+=v*v;e=Math.sqrt(e/buf.length);loud=Math.max(e,loud*.995);quiet=e<loud*.12?quiet+1:0}
+    const over=Date.now()-t0-cfg.every*1000;
+    if(over>=0&&(!an||quiet>=(over<5000?6:3)||over>=8000)&&mr&&mr.state==='recording'){t0=Date.now();quiet=0;mr.stop()}
+  },50);
 }
 async function startRec(tab){
   if(!navigator.mediaDevices||!window.MediaRecorder){toast('المتصفح لا يدعم التسجيل');return}
@@ -315,15 +346,17 @@ async function startRec(tab){
   try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}catch(e){toast('لم يُؤذن باستخدام الميكروفون');return}
   }
   if(!cur)newSession();
+  if(cfg.engine==='device')devAsk({}).then(()=>setState()).catch(()=>{});
   const s=cur;rec=true;secs=0;
   $('recBtn').classList.add('on');$('recLbl').textContent='إيقاف';
   tick=setInterval(()=>{secs++;$('timer').textContent=fmt(secs);$('fTimer').textContent=fmt(secs)},1000);$('fbar').classList.remove('hide');$('fTimer').textContent='00:00';
   startSegment(s);
-  segT=setInterval(()=>{if(mr&&mr.state==='recording')mr.stop()},cfg.every*1000);
+  if(cfg.engine==='device')cutAtPause();
+  else segT=setInterval(()=>{if(mr&&mr.state==='recording')mr.stop()},cfg.every*1000);
   setState();
 }
 function stopRec(){
-  rec=false;clearInterval(tick);clearInterval(segT);
+  rec=false;clearInterval(tick);clearInterval(segT);if(pauseCtx){pauseCtx.close().catch(()=>{});pauseCtx=null}
   if(mr&&mr.state==='recording')mr.stop();
   setTimeout(()=>{stream&&stream.getTracks().forEach(t=>t.stop());stream=null},300);
   $('recBtn').classList.remove('on');$('recLbl').textContent='ابدأ التسجيل';$('fbar').classList.add('hide');setState();queueSave();
@@ -339,14 +372,25 @@ function wav(samples,rate){
   for(let i=0;i<samples.length;i++){const x=Math.max(-1,Math.min(1,samples[i]));v.setInt16(44+i*2,x<0?x*0x8000:x*0x7fff,true)}
   return new Blob([b],{type:'audio/wav'});
 }
-async function fileToChunks(file,segSec=45){
+async function toPCM(file){
   const ab=await file.arrayBuffer();
   const ctx=new (window.AudioContext||window.webkitAudioContext)();
   const dec=await ctx.decodeAudioData(ab);ctx.close&&ctx.close();
   const rate=16000,len=Math.ceil(dec.duration*rate);
   const off=new OfflineAudioContext(1,len,rate);const src=off.createBufferSource();src.buffer=dec;src.connect(off.destination);src.start();
-  const pcm=(await off.startRendering()).getChannelData(0);
-  const seg=segSec*rate,out=[];for(let i=0;i<pcm.length;i+=seg)out.push(wav(pcm.subarray(i,i+seg),rate));
+  return(await off.startRendering()).getChannelData(0);
+}
+/* أهدأ موضع في الثواني الثماني السابقة للحد، حتى لا تُشطر كلمة بين مقطعين */
+function quietCut(pcm,end,rate){
+  if(end>=pcm.length)return pcm.length;
+  const w=Math.round(rate*.3),st=Math.round(rate*.05);let best=end,min=Infinity;
+  for(let a=end-8*rate;a+w<=end;a+=st){let e=0;for(let k=a;k<a+w;k+=4)e+=pcm[k]*pcm[k];if(e<=min){min=e;best=a+(w>>1)}}
+  return best;
+}
+async function fileToChunks(file,segSec=45){
+  const rate=16000,pcm=await toPCM(file);
+  const seg=segSec*rate,out=[];
+  for(let i=0;i<pcm.length;){const j=cfg.engine==='device'?quietCut(pcm,i+seg,rate):i+seg;out.push(wav(pcm.subarray(i,j),rate));i=j}
   return out;
 }
 
@@ -523,7 +567,8 @@ let delArm=0;
 $('dlBtn').addEventListener('click',()=>{if(!cur||rec)return;if(!armed('dlBtn','تأكيد الحذف'))return;
   const id=cur.id;S=S.filter(x=>x.id!==id);S.forEach(x=>{const n=(x.rels||[]).length;x.rels=(x.rels||[]).filter(r=>r.id!==id);if(x.rels.length!==n)saveOne(x)});delOne(id);cur=S[0]||null;renderAll();toast('حُذف التفريغ')});
 $('setBtn').addEventListener('click',()=>{FIELDS.forEach(f=>{$(f).value=String(cfg[f]??'')});keyHint();$('dlg').showModal()});
-function keyHint(){const a=$('ai').value,e=$('engine').value;const m=[];if(!$(AIKEY[a]).value.trim())m.push('نموذج المعالجة المختار ليس له مفتاح؛ سيُستعمل نموذج آخر له مفتاح.');if(e==='gemini'&&!$('kGemini').value.trim()||e==='whisper'&&!$('kOpenai').value.trim()||e==='server'&&!$('srvUrl').value.trim())m.push('محرك التفريغ المختار ينقصه مفتاحه أو عنوانه.');$('keyHint').textContent=m.join(' ')}
+function keyHint(){$('devBox').classList.toggle('hide',$('engine').value!=='device');const a=$('ai').value,e=$('engine').value;const m=[];if(e==='device'&&!Object.values(AIKEY).some(k=>$(k).value.trim()))m.push('لا مفتاح لنموذج معالجة؛ سيُحفظ النص دون تشكيل ولا حواشٍ.');else if(!$(AIKEY[a]).value.trim())m.push('نموذج المعالجة المختار ليس له مفتاح؛ سيُستعمل نموذج آخر له مفتاح.');if(e==='gemini'&&!$('kGemini').value.trim()||e==='whisper'&&!$('kOpenai').value.trim()||e==='server'&&!$('srvUrl').value.trim())m.push('محرك التفريغ المختار ينقصه مفتاحه أو عنوانه.');$('keyHint').textContent=m.join(' ')}
+$('devGet').addEventListener('click',()=>{$('devState').textContent='يُجهَّز…';devAsk({}).then(()=>setState()).catch(()=>setState())});
 ['ai','engine','kGemini','kOpenai','kClaude','srvUrl'].forEach(id=>$(id).addEventListener('input',keyHint));
 $('dlgClose').addEventListener('click',()=>{FIELDS.forEach(f=>{cfg[f]=$(f).value.trim()});cfg.every=+cfg.every||10;saveCfg();$('dlg').close();toast('حُفظت الإعدادات')});
 $('expBtn').addEventListener('click',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'tafrigh',v:1,sessions:S},null,1)],{type:'application/json'}));a.download='tafrigh-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)});
@@ -711,14 +756,14 @@ $('fileGo').addEventListener('click',async()=>{
 });
 
 /* ---------- قابلية التثبيت ---------- */
-const APPV='2026-12-15.2';
+const APPV='2026-12-28.1';
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
   /* إذا وصل إصدار جديد من عامل الخدمة تُعاد الصفحة مرة واحدة لتظهر النسخة الجديدة */
   let reloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloaded||rec||(typeof ytBusy!=='undefined'&&ytBusy)||pdfBusy)return;reloaded=true;location.reload()});
 }
 /* تحديث يدوي: يمسح الذاكرة المؤقتة ويعيد التحميل */
-$('updBtn').addEventListener('click',async()=>{try{if('serviceWorker' in navigator){for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister()}if(window.caches)for(const k of await caches.keys())await caches.delete(k)}catch(e){}
+$('updBtn').addEventListener('click',async()=>{try{if('serviceWorker' in navigator){for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister()}if(window.caches)for(const k of await caches.keys())if(!/^tafrigh-engine/.test(k))await caches.delete(k)}catch(e){}
   location.replace(location.pathname+'?u='+Date.now())});
 $('appVer').innerHTML='الإصدار <bdi dir="ltr">'+APPV+'</bdi>';
 

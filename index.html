@@ -230,14 +230,21 @@ dialog p{color:var(--mute);font-size:17px;line-height:1.5;margin:4px 0}
   <option value="gemini">Gemini</option>
   <option value="whisper">OpenAI Whisper</option>
   <option value="server">Whisper على سيرفري (واجهة متوافقة مع OpenAI)</option>
+  <option value="device">على الجهاز (مجاني بلا مفتاح)</option>
  </select>
+ <div id="devBox" class="hide" style="border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-top:8px">
+  <p style="color:var(--ink)">يُفرَّغ التسجيل والملفات الصوتية داخل جهازك، ولا يُرسل الصوت إلى أي جهة. ينزل المحرك مرة واحدة (نحو 33 م.ب). ويوتيوب وPDF والصور تبقى على Gemini. وإن كان لنموذج المعالجة مفتاح أُرسل إليه <b>النص</b> وحده للتشكيل والحواشي.</p>
+  <label for="dia">لهجة المتكلم</label>
+  <select id="dia"><option value="ar">الفصحى</option><option value="ar-Gulf">خليجية</option><option value="ar-YE">يمنية</option><option value="ar-IQ">عراقية</option><option value="ar-Levantine">شامية</option><option value="ar-EG">مصرية</option><option value="ar-SD">سودانية</option><option value="ar-LY">ليبية</option><option value="ar-TN">تونسية</option><option value="ar-DZ">جزائرية</option><option value="ar-MA">مغربية</option><option value="ar-MR">موريتانية</option></select>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><button id="devGet" type="button">نزّل المحرك الآن</button><span id="devState" role="status" style="font-size:17px;color:var(--mute)"></span></div>
+ </div>
  <label for="ai">نموذج المعالجة (تشكيل وحواشٍ وربط)</label>
  <select id="ai">
   <option value="claude">Claude</option>
   <option value="chatgpt">ChatGPT</option>
   <option value="gemini">Gemini</option>
  </select>
- <p style="background:var(--main2);border-radius:10px;padding:8px 12px;font-size:17px;line-height:1.7;margin:10px 0 4px"><b>أقل ما تحتاجه:</b> مفتاح <b>Gemini</b> المجاني وحده؛ اجعل «محرك التفريغ» و«نموذج المعالجة» كليهما Gemini. والمفتاحان الآخران اختياريان.</p>
+ <p style="background:var(--main2);border-radius:10px;padding:8px 12px;font-size:17px;line-height:1.7;margin:10px 0 4px"><b>أقل ما تحتاجه:</b> مفتاح <b>Gemini</b> المجاني وحده؛ اجعل «محرك التفريغ» و«نموذج المعالجة» كليهما Gemini. والمفتاحان الآخران اختياريان. وللتفريغ <b>بلا أي مفتاح</b> اختر محرك «على الجهاز»، ويخرج النص دون تشكيل ولا حواشٍ.</p>
  <p id="keyHint" style="color:#c0392b"></p>
  <label for="kGemini">مفتاح Gemini <span class="free">مجاني</span></label><input id="kGemini" type="password" autocomplete="off" dir="ltr" placeholder="AIza…">
  <details class="how"><summary>كيف أحصل عليه؟ (دقيقتان، مجانًا)</summary><ol>
@@ -300,9 +307,9 @@ dialog p{color:var(--mute);font-size:17px;line-height:1.5;margin:4px 0}
   <section data-i="3"><h2 class="th">٣. ما بعد التفريغ</h2>
    <ul class="tl"><li><b>لخّص:</b> الفكرة والمسائل والأدلة والخلاصة.</li><li><b>إلى الفصحى:</b> نسخة فصيحة من الكلام العامي، والأصل باقٍ.</li><li><b>حلّل واربط:</b> الموضوعات والمراجع وربط التفريغات ببعضها.</li><li><b>PDF:</b> بالحواشي أو بدونها، والملخص والفصحى كلٌّ وحده.</li></ul></section>
   <section data-i="4"><h2 class="th">٤. مفتاح Gemini المجاني</h2>
-   <p class="tp" style="margin:0 0 6px">يحتاج التطبيق مفتاحًا واحدًا على الأقل، وأسهلها <b>Gemini</b>، وهو <b>مجاني</b> بلا بطاقة:</p>
+   <p class="tp" style="margin:0 0 6px">للتشكيل والحواشي يحتاج التطبيق مفتاحًا واحدًا على الأقل، وأسهلها <b>Gemini</b>، وهو <b>مجاني</b> بلا بطاقة:</p>
    <ol class="tl"><li>افتح <a href="https://aistudio.google.com/apikey" style="color:var(--main);font-weight:700" target="_blank" rel="noopener">aistudio.google.com/apikey</a> في Chrome وادخل بحساب Google.</li><li>اضغط «Create API key» ثم انسخ المفتاح.</li><li>الصقه في «الإعدادات» ← «مفتاح Gemini».</li></ol>
-   <p class="tp" style="font-size:16px;color:var(--mute);margin:6px 0">للمجاني حصة يومية محدودة تتجدد كل يوم. ومفتاحا Claude وOpenAI اختياريان ومدفوعان، وشرحهما في الإعدادات.</p>
+   <p class="tp" style="font-size:16px;color:var(--mute);margin:6px 0">للمجاني حصة يومية محدودة تتجدد كل يوم. ومفتاحا Claude وOpenAI اختياريان ومدفوعان، وشرحهما في الإعدادات. وللتفريغ بلا مفتاح: محرك «على الجهاز» في الإعدادات.</p>
    <button id="tourKeys" type="button" style="width:100%;margin-top:4px">افتح الإعدادات الآن</button></section>
   <section data-i="5"><h2 class="th">٥. ثبّته على جهازك</h2>
    <p class="tp">ثبّت «تفريغ» ليظهر بين تطبيقاتك، ويفتح في نافذة كاملة، ويظهر في قائمة «مشاركة» في يوتيوب.</p>
@@ -321,6 +328,7 @@ dialog p{color:var(--mute);font-size:17px;line-height:1.5;margin:4px 0}
  <h2 style="font-size:30px;text-align:center;margin:8px 0 2px">تفريغ</h2>
  <p style="text-align:center;color:var(--mute);font-size:16px;margin:0" id="aboutVer"></p>
  <p style="font-size:19px;line-height:1.8">تطبيق لتفريغ المحاضرات والخطب والدروس واللقاءات: يحوّلها إلى نص مشكول منسّق يحفظ كلام المتكلم بحروفه، مع الحواشي والتلخيص والتحويل إلى الفصحى والتصدير إلى PDF.</p>
+ <p style="font-size:16px;color:var(--mute);line-height:1.7">محرك «على الجهاز» من مشروع <a href="https://github.com/dkaraush/tinyasr" style="color:var(--main)" target="_blank" rel="noopener">tinyasr</a> برخصة <a href="engine/LICENSE" style="color:var(--main)" target="_blank" rel="noopener">GPL-3.0</a>.</p>
  <h3 style="font-size:22px;margin:12px 0 4px;color:var(--main)">الاقتراحات والملاحظات</h3>
  <p style="font-size:18px;margin:0 0 8px">يسعدنا وصول اقتراحك أو ملاحظتك على البريد:</p>
  <p id="mailAddr" dir="ltr" style="text-align:center;font-size:20px;font-weight:700;margin:0 0 10px;user-select:all">…</p>
@@ -357,7 +365,7 @@ dialog p{color:var(--mute);font-size:17px;line-height:1.5;margin:4px 0}
 #fbar button{background:#fff;color:#e8251a;border:0;border-radius:999px;font-weight:700}#fTimer{font-variant-numeric:tabular-nums;font-size:22px}</style>
 <div id="fbar" class="hide" role="status"><span>● يسجّل</span><span id="fTimer">00:00</span><button id="fStop" type="button">إيقاف</button></div>
 
-<script src="app.js?v=nav2"></script>
+<script src="app.js?v=dev1"></script>
 <!-- عداد الزيارات (خاص، يُرى في لوحة GoatCounter فقط). يُسجَّل المسار وحده دون ما بعد علامة الاستفهام حفاظًا على الخصوصية -->
 <script>window.goatcounter={path:function(){return location.pathname||'/tafrigh/'}}</script>
 <script data-goatcounter="https://tafrigh.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
